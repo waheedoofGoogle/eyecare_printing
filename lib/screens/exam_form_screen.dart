@@ -1,16 +1,32 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/data_models.dart';
+import '../data/database_helper.dart';
+import '../domain/ocr/ocr_value_parser.dart';
+import '../domain/optics/optical_calculations.dart';
 import '../models/eye_exam_model.dart';
+import '../services/ocr_service.dart';
 import '../services/receipt_pdf_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/quick_optics_field.dart';
 
 class ExamFormScreen extends StatefulWidget {
-  const ExamFormScreen({super.key});
+  /// فتح فحص محفوظ لإعادة طباعته أو تعديله.
+  final EyeExamModel? initialExam;
+  final int? patientId;
+  final int? examId;
+
+  const ExamFormScreen({
+    super.key,
+    this.initialExam,
+    this.patientId,
+    this.examId,
+  });
 
   @override
   State<ExamFormScreen> createState() => _ExamFormScreenState();
@@ -19,26 +35,74 @@ class ExamFormScreen extends StatefulWidget {
 class _ExamFormScreenState extends State<ExamFormScreen> {
   final _nameCtrl = TextEditingController();
   final _ageCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
   final _idCtrl = TextEditingController();
   final _dateCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
 
   final Map<String, TextEditingController> _c = {};
   final Map<String, FocusNode> _f = {};
   final List<String> _order = [];
 
+  final OcrService _ocr = OcrService();
   bool _printing = false;
+  bool _saving = false;
+  String? _scanningSection;
+  int? _patientId;
+  int? _examId;
   DateTime _date = DateTime.now();
 
   @override
   void initState() {
     super.initState();
     _registerAll();
-    _initAutoValues();
+    _patientId = widget.patientId;
+    _examId = widget.examId;
+    if (widget.initialExam != null) {
+      _loadInitial(widget.initialExam!);
+    } else {
+      _initAutoValues();
+    }
     _nameCtrl.addListener(_refresh);
     _ageCtrl.addListener(_refresh);
     for (final ctrl in _c.values) {
       ctrl.addListener(_refresh);
     }
+  }
+
+  void _loadInitial(EyeExamModel e) {
+    _nameCtrl.text = e.patientName;
+    _ageCtrl.text = e.age;
+    _phoneCtrl.text = e.phone;
+    _idCtrl.text = e.id;
+    _dateCtrl.text = e.date;
+    _notesCtrl.text = e.notes;
+    for (final entry in e.refractionBeforeOD.entries) {
+      _c['before_OD_${entry.key}']?.text = entry.value;
+    }
+    for (final entry in e.refractionBeforeOS.entries) {
+      _c['before_OS_${entry.key}']?.text = entry.value;
+    }
+    for (final entry in e.refractionAfterOD.entries) {
+      _c['after_OD_${entry.key}']?.text = entry.value;
+    }
+    for (final entry in e.refractionAfterOS.entries) {
+      _c['after_OS_${entry.key}']?.text = entry.value;
+    }
+    for (final entry in e.lensMeterTopOD.entries) {
+      _c['top_OD_${entry.key}']?.text = entry.value;
+    }
+    for (final entry in e.lensMeterTopOS.entries) {
+      _c['top_OS_${entry.key}']?.text = entry.value;
+    }
+    for (final entry in e.lensMeterBottomOD.entries) {
+      _c['bottom_OD_${entry.key}']?.text = entry.value;
+    }
+    for (final entry in e.lensMeterBottomOS.entries) {
+      _c['bottom_OS_${entry.key}']?.text = entry.value;
+    }
+    final d = DateTime.tryParse(e.date);
+    if (d != null) _date = d;
   }
 
   void _refresh() {
@@ -179,13 +243,200 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
   }
 
+  // ── المسح الضوئي (OCR) ──
+
+  /// عرض اختيار المصدر ثم المسح وتوزيع القيم على قسم محدد.
+  Future<void> _scanSection(String prefix, String sectionTitle) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text('مسح بالقراءة الضوئية — مصدر الصورة',
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w800)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('التقاط صورة بالكاميرا'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('اختيار من المعرض'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
+    setState(() => _scanningSection = prefix);
+    try {
+      final result = await _ocr.scan(source: source);
+      if (!mounted) return;
+      final applied = _applyOcr(prefix, result);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'تم مسح $sectionTitle: OD ${result.values.od.filledCount} قيمة '
+              '• OS ${result.values.os.filledCount} قيمة ($applied حقل)'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } on Exception catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('خطأ غير متوقع في المسح: $e'),
+          backgroundColor: Colors.red.shade700,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _scanningSection = null);
+    }
+  }
+
+  /// توزيع قيم OD/OS المستخرجة على خانات القسم. يرجع عدد الخانات الممتلئة.
+  int _applyOcr(String prefix, OcrScanResult result) {
+    var applied = 0;
+    setState(() {
+      void fill(String eye, OcrEyeValues vals) {
+        void put(String field, String value) {
+          if (value.isEmpty) return;
+          final ctrl = _c['${prefix}_${eye}_$field'];
+          if (ctrl == null) return;
+          ctrl.text = value;
+          applied++;
+        }
+
+        put('SPH', vals.sph);
+        put('CYL', vals.cyl);
+        put('Axis', vals.axis);
+      }
+
+      fill('OD', result.values.od);
+      fill('OS', result.values.os);
+    });
+    return applied;
+  }
+
+  // ── الحفظ في الأرشفة (SQLite) ──
+
+  Future<void> _saveToArchive() async {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('أدخل اسم المريض قبل الحفظ'),
+          behavior: SnackBarBehavior.floating));
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final db = DatabaseHelper.instance;
+      final phone = _phoneCtrl.text.trim();
+      final now = DateTime.now().toIso8601String();
+
+      // 1) مريض: موجود مسبقاً أم جديد؟
+      var pid = _patientId;
+      if (pid == null) {
+        final dup = await db.findDuplicate(name: name, phone: phone);
+        pid = dup?.id ?? await db.insertPatient(PatientModel(
+              name: name,
+              age: _ageCtrl.text.trim(),
+              phone: phone,
+              createdAt: now,
+            ));
+      } else {
+        await db.updatePatient(PatientModel(
+          id: pid,
+          name: name,
+          age: _ageCtrl.text.trim(),
+          phone: phone,
+          createdAt: now,
+        ));
+      }
+
+      // 2) فحص: جديد أو تعديل
+      final exam = _collect();
+      final refr = {
+        'beforeOD': exam.refractionBeforeOD,
+        'beforeOS': exam.refractionBeforeOS,
+        'afterOD': exam.refractionAfterOD,
+        'afterOS': exam.refractionAfterOS,
+        'notes': exam.notes,
+      };
+      final lens = {
+        'topOD': exam.lensMeterTopOD,
+        'topOS': exam.lensMeterTopOS,
+        'bottomOD': exam.lensMeterBottomOD,
+        'bottomOS': exam.lensMeterBottomOS,
+      };
+      final record = ExamRecord(
+        id: _examId,
+        patientId: pid,
+        date: exam.date,
+        code: exam.id,
+        refractionJson: refr.toString(),
+        lensmeterJson: lens.toString(),
+        notes: _notesCtrl.text.trim(),
+        createdAt: now,
+      );
+      if (_examId == null) {
+        _examId = await db.insertExam(record);
+      } else {
+        await db.updateExam(record);
+      }
+      _patientId = pid;
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('تم حفظ الفحص برقم ${exam.id} في الأرشيف'),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+    } on Exception catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: Colors.red.shade700,
+        ));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('خطأ في الحفظ: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   EyeExamModel _collect() {
     String g(String k) => _c[k]?.text.trim() ?? '';
     return EyeExamModel(
       patientName: _nameCtrl.text.trim(),
       age: _ageCtrl.text.trim(),
+      phone: _phoneCtrl.text.trim(),
       id: _idCtrl.text.trim(),
       date: _dateCtrl.text.trim(),
+      notes: _notesCtrl.text.trim(),
       refractionBeforeOD: {
         'SPH': g('before_OD_SPH'),
         'CYL': g('before_OD_CYL'),
@@ -277,14 +528,17 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   void dispose() {
     _nameCtrl.dispose();
     _ageCtrl.dispose();
+    _phoneCtrl.dispose();
     _idCtrl.dispose();
     _dateCtrl.dispose();
+    _notesCtrl.dispose();
     for (final c in _c.values) {
       c.dispose();
     }
     for (final f in _f.values) {
       f.dispose();
     }
+    _ocr.dispose();
     super.dispose();
   }
 
@@ -609,7 +863,21 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: TextField(
+                controller: _phoneCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(signed: false),
+                decoration: const InputDecoration(
+                  labelText: 'الهاتف',
+                  hintText: '07xxxxxxxx',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
                 controller: _idCtrl,
+                readOnly: true,
                 style: const TextStyle(fontWeight: FontWeight.w700),
                 decoration: const InputDecoration(
                   labelText: 'ID تلقائي',
@@ -617,8 +885,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            SizedBox(
+              width: 168,
               child: TextField(
                 controller: _dateCtrl,
                 readOnly: true,
@@ -626,6 +899,18 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 decoration: const InputDecoration(
                   labelText: 'التاريخ',
                   prefixIcon: Icon(Icons.calendar_today_outlined),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _notesCtrl,
+                maxLines: 1,
+                decoration: const InputDecoration(
+                  labelText: 'ملاحظات (اختياري)',
+                  hintText: 'ملاحظة سريرية قصيرة',
+                  prefixIcon: Icon(Icons.notes_outlined),
                 ),
               ),
             ),
@@ -730,6 +1015,19 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       subtitle: subtitle,
       actions: [
         IconButton(
+          tooltip: 'مسح بالقراءة الضوئية',
+          onPressed: _scanningSection != null
+              ? null
+              : () => _scanSection(prefix, '$title $subtitle'),
+          icon: _scanningSection == prefix
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.document_scanner_outlined, size: 20),
+        ),
+        IconButton(
           tooltip: 'تبديل OD ⇄ OS',
           onPressed: () => _swapEyes(odKeys, osKeys),
           icon: const Icon(Icons.swap_horiz_rounded, size: 20),
@@ -745,6 +1043,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           eye: 'OD',
           arabic: 'اليمنى',
           color: AppTheme.odColor,
+          sphKey: '${prefix}_OD_SPH',
+          cylKey: '${prefix}_OD_CYL',
+          axisKey: '${prefix}_OD_Axis',
           keys: odKeys,
           labels: const ['SPH', 'CYL', 'Axis', 'KAVG'],
         ),
@@ -753,6 +1054,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           eye: 'OS',
           arabic: 'اليسرى',
           color: AppTheme.osColor,
+          sphKey: '${prefix}_OS_SPH',
+          cylKey: '${prefix}_OS_CYL',
+          axisKey: '${prefix}_OS_Axis',
           keys: osKeys,
           labels: const ['SPH', 'CYL', 'Axis', 'KAVG'],
         ),
@@ -780,6 +1084,19 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       subtitle: subtitle,
       actions: [
         IconButton(
+          tooltip: 'مسح بالقراءة الضوئية',
+          onPressed: _scanningSection != null
+              ? null
+              : () => _scanSection(prefix, '$title $subtitle'),
+          icon: _scanningSection == prefix
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.document_scanner_outlined, size: 20),
+        ),
+        IconButton(
           tooltip: 'تبديل OD ⇄ OS',
           onPressed: () => _swapEyes(odKeys, osKeys),
           icon: const Icon(Icons.swap_horiz_rounded, size: 20),
@@ -795,6 +1112,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           eye: 'OD',
           arabic: 'اليمنى',
           color: AppTheme.odColor,
+          sphKey: '${prefix}_OD_SPH',
+          cylKey: '${prefix}_OD_CYL',
+          axisKey: '${prefix}_OD_Axis',
           keys: odKeys,
           labels: fields,
         ),
@@ -803,6 +1123,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           eye: 'OS',
           arabic: 'اليسرى',
           color: AppTheme.osColor,
+          sphKey: '${prefix}_OS_SPH',
+          cylKey: '${prefix}_OS_CYL',
+          axisKey: '${prefix}_OS_Axis',
           keys: osKeys,
           labels: fields,
         ),
@@ -814,10 +1137,17 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     required String eye,
     required String arabic,
     required Color color,
+    required String sphKey,
+    required String cylKey,
+    required String axisKey,
     required List<String> keys,
     required List<String> labels,
   }) {
     final done = _eyeDone(keys);
+    final se = OpticalCalculations.sphericalEquivalent(
+      sph: _c[sphKey]?.text ?? '',
+      cyl: _c[cylKey]?.text ?? '',
+    );
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -851,6 +1181,35 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: 'المكافئ الكروي = SPH + (CYL ÷ 2)',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 8, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: se == null
+                        ? Colors.grey.shade200
+                        : Colors.amber.shade100,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                        color: se == null
+                            ? Colors.grey.shade300
+                            : Colors.amber.shade400),
+                  ),
+                  child: Text(
+                    'SE ${OpticalCalculations.formatSe(se)}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: se == null
+                          ? Colors.grey.shade500
+                          : Colors.brown.shade800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
               const Spacer(),
               Icon(
                 done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
@@ -874,9 +1233,61 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 _fieldFor(keys[i], labels[i], accent: color),
             ],
           ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => _transposeEye(sphKey, cylKey, axisKey),
+              icon: const Icon(Icons.swap_horizontal_circle_outlined,
+                  size: 17),
+              label: const Text(
+                'تحويل الأسطوانة (Transposition)',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                foregroundColor: color,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 4),
+              ),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  /// تطبيق معادلات تحويل الأسطوانة على خانات العين.
+  void _transposeEye(String sphKey, String cylKey, String axisKey) {
+    final axisText = _c[axisKey]?.text.trim() ?? '';
+    if (axisText.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('أدخل قيمة المحور (Axis) أولاً لإجراء التحويل'),
+        behavior: SnackBarBehavior.floating,
+      ));
+      return;
+    }
+    try {
+      final r = OpticalCalculations.transpose(
+        sph: _c[sphKey]?.text ?? '',
+        cyl: _c[cylKey]?.text ?? '',
+        axis: axisText,
+      );
+      setState(() {
+        _c[sphKey]?.text = r.sph;
+        _c[cylKey]?.text = r.cyl;
+        _c[axisKey]?.text = r.axis;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('تم التحويل: ${r.sph} / ${r.cyl} / ${r.axis}'),
+        behavior: SnackBarBehavior.floating,
+      ));
+    } on ArgumentError catch (_) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('أدخل SPH و CYL صالحين (مثال: -1.00 / -0.50)'),
+        backgroundColor: Color(0xFFB00020),
+      ));
+    }
   }
 
   Widget _copyButton() {
@@ -947,37 +1358,61 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         borderRadius:
             const BorderRadius.vertical(top: Radius.circular(18)),
       ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: FilledButton.icon(
-                onPressed: _printing ? null : _print,
-                icon: _printing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white),
-                      )
-                    : const Icon(Icons.print_rounded),
-                label: const Text('معاينة وطباعة • 3 نسخ'),
+        child: SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: FilledButton.icon(
+                  onPressed: _printing ? null : _print,
+                  icon: _printing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.print_rounded),
+                  label: const Text('معاينة وطباعة • 3 نسخ'),
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: OutlinedButton.icon(
-                onPressed: _newReceipt,
-                icon: const Icon(Icons.add_circle_outline_rounded),
-                label: const Text('جديد'),
+              const SizedBox(width: 8),
+              Expanded(
+                flex: 2,
+                child: OutlinedButton.icon(
+                  onPressed: _saving ? null : _saveToArchive,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.save_alt_rounded, size: 20),
+                  label: const Text('حفظ'),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 52,
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: _newReceipt,
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Tooltip(
+                    message: 'إيصال جديد',
+                    child: Icon(Icons.add_circle_outline_rounded, size: 22),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
     );
   }
 }

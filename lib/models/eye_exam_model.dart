@@ -2,8 +2,10 @@
 class EyeExamModel {
   String patientName;
   String age;
+  String phone;
   String id;
   String date;
+  String notes;
 
   // Auto Refraction — Before & After — OD / OS : SPH, CYL, Axis, KAVG
   Map<String, String> refractionBeforeOD;
@@ -22,8 +24,10 @@ class EyeExamModel {
   EyeExamModel({
     required this.patientName,
     required this.age,
+    this.phone = '',
     required this.id,
     required this.date,
+    this.notes = '',
     required this.refractionBeforeOD,
     required this.refractionBeforeOS,
     required this.refractionAfterOD,
@@ -53,6 +57,45 @@ class EyeExamModel {
       lensMeterTopOS: lensTop(),
       lensMeterBottomOD: lensBottom(),
       lensMeterBottomOS: lensBottom(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'patientName': patientName,
+        'age': age,
+        'phone': phone,
+        'id': id,
+        'date': date,
+        'notes': notes,
+        'refractionBeforeOD': refractionBeforeOD,
+        'refractionBeforeOS': refractionBeforeOS,
+        'refractionAfterOD': refractionAfterOD,
+        'refractionAfterOS': refractionAfterOS,
+        'lensMeterTopOD': lensMeterTopOD,
+        'lensMeterTopOS': lensMeterTopOS,
+        'lensMeterBottomOD': lensMeterBottomOD,
+        'lensMeterBottomOS': lensMeterBottomOS,
+      };
+
+  static Map<String, String> _strMap(dynamic v) =>
+      v is Map ? v.map((k, val) => MapEntry(k.toString(), val.toString())) : <String, String>{};
+
+  factory EyeExamModel.fromJson(Map<String, dynamic> json) {
+    return EyeExamModel(
+      patientName: (json['patientName'] ?? '') as String,
+      age: (json['age'] ?? '') as String,
+      phone: (json['phone'] ?? '') as String,
+      id: (json['id'] ?? '') as String,
+      date: (json['date'] ?? '') as String,
+      notes: (json['notes'] ?? '') as String,
+      refractionBeforeOD: _strMap(json['refractionBeforeOD']),
+      refractionBeforeOS: _strMap(json['refractionBeforeOS']),
+      refractionAfterOD: _strMap(json['refractionAfterOD']),
+      refractionAfterOS: _strMap(json['refractionAfterOS']),
+      lensMeterTopOD: _strMap(json['lensMeterTopOD']),
+      lensMeterTopOS: _strMap(json['lensMeterTopOS']),
+      lensMeterBottomOD: _strMap(json['lensMeterBottomOD']),
+      lensMeterBottomOS: _strMap(json['lensMeterBottomOS']),
     );
   }
 
