@@ -185,9 +185,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     setState(() {
       _nameCtrl.clear();
       _ageCtrl.clear();
+      _phoneCtrl.clear();
+      _notesCtrl.clear();
       for (final ctrl in _c.values) {
         ctrl.clear();
       }
+      // فكّ الارتباط بالسجل السابق حتى لا يُعدَّل عليه عند الحفظ التالي.
+      _examId = null;
+      _patientId = null;
       _date = DateTime.now();
       _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
       _idCtrl.text =
