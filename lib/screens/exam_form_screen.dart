@@ -1383,29 +1383,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           ),
           const SizedBox(height: 10),
           // خانات العين في سطر واحد دائماً — تتوزع بالتساوي على العرض المتاح.
-          LayoutBuilder(
-            builder: (ctx, cons) {
-              const gap = 6.0;
-              final n = keys.length;
-              final perField = (cons.maxWidth - gap * (n - 1)) / n;
-              // أزرار +/− فقط عندما يتسع الحقل لها، وإلا تبقى الخانة نظيفة.
-              final allowStepper = perField >= 140;
-              return Row(
-                children: [
-                  for (var i = 0; i < n; i++) ...[
-                    if (i > 0) const SizedBox(width: gap),
-                    Expanded(
-                      child: _fieldFor(
-                        keys[i],
-                        labels[i],
-                        accent: color,
-                        allowStepper: allowStepper,
-                      ),
-                    ),
-                  ],
-                ],
-              );
-            },
+          Row(
+            children: [
+              for (var i = 0; i < keys.length; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(child: _fieldFor(keys[i], labels[i], accent: color)),
+              ],
+            ],
           ),
           const SizedBox(height: 8),
           Align(
@@ -1491,12 +1475,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
   }
 
-  Widget _fieldFor(
-    String key,
-    String label, {
-    required Color accent,
-    required bool allowStepper,
-  }) {
+  Widget _fieldFor(String key, String label, {required Color accent}) {
     final isDiopter = label == 'SPH' || label == 'CYL';
     final isAxis = label == 'Axis';
     final isKavg = label == 'KAVG';
@@ -1518,7 +1497,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           ? 1.0
           : 0.1,
       signed: isDiopter,
-      showStepper: isDiopter && allowStepper,
+      showStepper: !isCva,
       fillWidth: true,
       autoAdvanceLength: isAxis
           ? 3

@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 
 /// حقل بصري احترافي:
 ///  • ملصق واضح + قيمة كبيرة بخط واضح (tabular)
-///  • زرّا − / + بلمس مريح (44px) مع تغذية لمسية
-///  • إبراز عند التركيز / عند وجود قيمة
+///  • إطار وزوايا موحّدة (12) مطابقة للثيم مع توهج عند التركيز
+///  • أزرار تحكم صغيرة أسفل الخانة (− / + / مسح) للتعديل السريع
 ///  • انتقال تلقائي للخانة التالية + إشعار الأب للتقدّم
 class QuickOpticsField extends StatefulWidget {
   final String label;
@@ -83,6 +83,12 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
     widget.onChangedExternal?.call(widget.controller.text);
   }
 
+  void _clear() {
+    HapticFeedback.selectionClick();
+    widget.controller.clear();
+    widget.onChangedExternal?.call('');
+  }
+
   String _format(double v) {
     if (widget.label == 'Axis') return v.toStringAsFixed(0);
     if (widget.label == 'KAVG' || widget.label == 'CVA') {
@@ -97,8 +103,7 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
   void _onChanged(String value) {
     widget.onChangedExternal?.call(value);
     final t = value.trim();
-    if (t.length >= widget.autoAdvanceLength &&
-        double.tryParse(t) != null) {
+    if (t.length >= widget.autoAdvanceLength && double.tryParse(t) != null) {
       widget.nextFocus?.requestFocus();
     }
   }
@@ -107,39 +112,47 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
   Widget build(BuildContext context) {
     // وضع مضغوط على الشاشات الضيقة: خط أصغر وأزرار أنحف.
     final compact = MediaQuery.sizeOf(context).width < 600;
-    final inputH = compact ? 40.0 : 48.0;
+    final inputH = compact ? 40.0 : 46.0;
+    // زوايا موحّدة (12) مطابقة لثيم التطبيق لبقية الخانات.
+    final radius = BorderRadius.circular(12);
 
     final hasValue = widget.controller.text.trim().isNotEmpty;
     final borderColor = _focused
         ? widget.accent
         : hasValue
-            ? widget.accent.withValues(alpha: 0.55)
-            : Colors.grey.shade300;
+        ? widget.accent.withValues(alpha: 0.6)
+        : Colors.grey.shade300;
     final bg = _focused
         ? widget.accent.withValues(alpha: 0.07)
         : hasValue
-            ? widget.accent.withValues(alpha: 0.05)
-            : const Color(0xFFF7F9FC);
+        ? widget.accent.withValues(alpha: 0.05)
+        : const Color(0xFFF7F9FC);
 
     final input = Container(
-      width: widget.fillWidth
-          ? double.infinity
-          : widget.showStepper
-              ? (compact ? 64.0 : 78.0)
-              : 72,
+      width: widget.fillWidth ? double.infinity : null,
       height: inputH,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(compact ? 10 : 12),
-        border: Border.all(
-            color: borderColor, width: _focused ? 1.8 : 1.2),
+        borderRadius: radius,
+        border: Border.all(color: borderColor, width: _focused ? 1.8 : 1.2),
+        boxShadow: _focused
+            ? [
+                BoxShadow(
+                  color: widget.accent.withValues(alpha: 0.18),
+                  blurRadius: 6,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
       alignment: Alignment.center,
       child: TextField(
         controller: widget.controller,
         focusNode: widget.focusNode,
         keyboardType: const TextInputType.numberWithOptions(
-            decimal: true, signed: true),
+          decimal: true,
+          signed: true,
+        ),
         inputFormatters: [
           FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-.]')),
         ],
@@ -157,9 +170,10 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
           contentPadding: const EdgeInsets.symmetric(vertical: 10),
           hintText: widget.hint ?? '0.00',
           hintStyle: TextStyle(
-              color: Colors.grey.shade400,
-              fontSize: compact ? 11.5 : 13,
-              fontWeight: FontWeight.w400),
+            color: Colors.grey.shade400,
+            fontSize: compact ? 11.5 : 13,
+            fontWeight: FontWeight.w400,
+          ),
         ),
         textInputAction: widget.nextFocus != null
             ? TextInputAction.next
@@ -171,11 +185,11 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
 
     final labelChip = Container(
       padding: EdgeInsets.symmetric(
-          horizontal: compact ? 7 : 8, vertical: compact ? 1 : 2),
+        horizontal: compact ? 7 : 8,
+        vertical: compact ? 1 : 2,
+      ),
       decoration: BoxDecoration(
-        color: hasValue
-            ? widget.accent
-            : Colors.grey.shade200,
+        color: hasValue ? widget.accent : Colors.grey.shade200,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -189,51 +203,70 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
       ),
     );
 
-    Widget field;
-    if (!widget.showStepper) {
-      field = input;
-    } else {
-      field = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _stepBtn(Icons.remove_rounded, () => _adjust(-widget.step),
-              height: inputH, compact: compact),
-          SizedBox(width: compact ? 3 : 4),
-          if (widget.fillWidth) Expanded(child: input) else input,
-          SizedBox(width: compact ? 3 : 4),
-          _stepBtn(Icons.add_rounded, () => _adjust(widget.step),
-              height: inputH, compact: compact),
+    // أزرار تحكم صغيرة أسفل الخانة للتعديل السريع.
+    final controls = Row(
+      children: [
+        if (widget.showStepper) ...[
+          _miniBtn(
+            icon: Icons.remove_rounded,
+            onTap: () => _adjust(-widget.step),
+            compact: compact,
+            expanded: true,
+          ),
+          const SizedBox(width: 4),
+          _miniBtn(
+            icon: Icons.add_rounded,
+            onTap: () => _adjust(widget.step),
+            compact: compact,
+            expanded: true,
+          ),
+          const SizedBox(width: 4),
         ],
-      );
-    }
+        _miniBtn(
+          icon: Icons.clear_rounded,
+          onTap: _clear,
+          compact: compact,
+          color: Colors.grey.shade500,
+        ),
+      ],
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        labelChip,
-        SizedBox(height: compact ? 4 : 6),
-        field,
+        Center(child: labelChip),
+        const SizedBox(height: 4),
+        input,
+        const SizedBox(height: 4),
+        controls,
       ],
     );
   }
 
-  Widget _stepBtn(IconData icon, VoidCallback onTap,
-      {required double height, required bool compact}) {
-    return Material(
-      color: widget.accent.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(10),
+  Widget _miniBtn({
+    required IconData icon,
+    required VoidCallback onTap,
+    required bool compact,
+    bool expanded = false,
+    Color? color,
+  }) {
+    final c = color ?? widget.accent;
+    final btn = Material(
+      color: c.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(8),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         onTap: onTap,
         // ضغطة مطوّلة للتكرار السريع
         onLongPress: onTap,
         child: SizedBox(
-          width: compact ? 30 : 40,
-          height: height,
-          child: Icon(icon,
-              size: compact ? 17 : 20, color: widget.accent),
+          height: compact ? 24 : 26,
+          child: Icon(icon, size: compact ? 14 : 15, color: c),
         ),
       ),
     );
+    if (expanded) return Expanded(child: btn);
+    return SizedBox(width: compact ? 24 : 26, child: btn);
   }
 }
