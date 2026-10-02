@@ -342,7 +342,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
         body: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
+            constraints: const BoxConstraints(maxWidth: 1200),
             child: _selectedPatient == null ? _buildSearchTab() : _buildExamsTab(),
           ),
         ),
@@ -353,10 +353,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
   // ── تبويب البحث ──
 
   Widget _buildSearchTab() {
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final pad = compact ? 10.0 : 14.0;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+          padding: EdgeInsets.fromLTRB(pad, pad, pad, 8),
           child: TextField(
             controller: _searchCtrl,
             decoration: InputDecoration(
@@ -383,7 +385,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   title: 'لا يوجد سجل بعد',
                   message: 'ابدأ بإدخال فحص جديد ثم احفظه ليظهر هنا.')
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                  padding: EdgeInsets.fromLTRB(pad, 6, pad, pad),
                   itemCount: _patients.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, i) => _patientTile(_patients[i]),
@@ -394,9 +396,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _patientTile(PatientModel p) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     final initial = p.name.isNotEmpty ? p.name.characters.first : '؟';
     return Card(
       child: ListTile(
+        dense: compact,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         leading: CircleAvatar(
@@ -438,10 +442,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
   // ── تبويب فحوصات المريض ──
 
   Widget _buildExamsTab() {
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final pad = compact ? 10.0 : 14.0;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+          padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
           child: Card(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -490,7 +496,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   title: 'لا توجد فحوصات لهذا المريض',
                   message: 'احفظ فحصاً جديداً من تبويب الإدخال.')
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                  padding: EdgeInsets.fromLTRB(pad, 10, pad, pad),
                   itemCount: _exams.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, i) => _examTile(_exams[i]),
@@ -501,8 +507,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
   }
 
   Widget _examTile(ExamRecord rec) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Card(
       child: ListTile(
+        dense: compact,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         leading: Container(

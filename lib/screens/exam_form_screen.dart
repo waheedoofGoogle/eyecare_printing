@@ -585,10 +585,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         ),
         body: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 110),
-              child: Column(
+            constraints: const BoxConstraints(maxWidth: 1400),
+            child: Builder(builder: (ctx) {
+              final compact = MediaQuery.sizeOf(ctx).width < 600;
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                    compact ? 10 : 14, compact ? 10 : 14, compact ? 10 : 14, 110),
+                child: Column(
                 children: [
                   _heroCard(),
                   const SizedBox(height: 12),
@@ -664,8 +667,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                     );
                   }),
                 ],
-              ),
-            ),
+                ),
+              );
+            }),
           ),
         ),
         bottomSheet: _bottomBar(),
@@ -679,6 +683,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     final name = _nameCtrl.text.trim();
     final initial = name.isNotEmpty ? name.characters.first : '◉';
     final pct = (_progress * 100).round();
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Container(
       decoration: BoxDecoration(
         gradient: const LinearGradient(
@@ -694,14 +699,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
               offset: const Offset(0, 8)),
         ],
       ),
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(compact ? 12 : 16),
       child: Column(
         children: [
           Row(
             children: [
               Container(
-                width: 52,
-                height: 52,
+                width: compact ? 44 : 52,
+                height: compact ? 44 : 52,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.18),
@@ -709,8 +714,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                   border: Border.all(color: Colors.white54),
                 ),
                 child: Text(initial,
-                    style: const TextStyle(
-                        fontSize: 22,
+                    style: TextStyle(
+                        fontSize: compact ? 18 : 22,
                         fontWeight: FontWeight.w800,
                         color: Colors.white)),
               ),
@@ -721,8 +726,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                   children: [
                     Text(
                       name.isEmpty ? 'إيصال جديد' : name,
-                      style: const TextStyle(
-                          fontSize: 18,
+                      style: TextStyle(
+                          fontSize: compact ? 15 : 18,
                           fontWeight: FontWeight.w800,
                           color: Colors.white),
                     ),
@@ -747,7 +752,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              _progressRing(pct),
+              _progressRing(pct, compact),
             ],
           ),
           const SizedBox(height: 12),
@@ -781,8 +786,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   Widget _heroChip(IconData icon, String text) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: EdgeInsets.symmetric(
+          horizontal: compact ? 6 : 8, vertical: compact ? 3 : 4),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.16),
         borderRadius: BorderRadius.circular(9),
@@ -791,11 +798,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: Colors.white),
+          Icon(icon, size: compact ? 11 : 13, color: Colors.white),
           const SizedBox(width: 4),
           Text(text,
-              style: const TextStyle(
-                  fontSize: 11.5,
+              style: TextStyle(
+                  fontSize: compact ? 10 : 11.5,
                   color: Colors.white,
                   fontWeight: FontWeight.w700)),
         ],
@@ -803,11 +810,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
   }
 
-  Widget _progressRing(int pct) {
+  Widget _progressRing(int pct, bool compact) {
     final ready = _nameCtrl.text.trim().isNotEmpty && pct > 0;
+    final size = compact ? 46.0 : 56.0;
     return SizedBox(
-      width: 56,
-      height: 56,
+      width: size,
+      height: size,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -821,7 +829,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           Icon(
               ready ? Icons.check_rounded : Icons.edit_outlined,
               color: Colors.white,
-              size: 22),
+              size: compact ? 19 : 22),
         ],
       ),
     );
@@ -830,121 +838,142 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   // ── بيانات المريض ──
 
   Widget _patientCard() {
+    final nameField = TextField(
+      controller: _nameCtrl,
+      textInputAction: TextInputAction.next,
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+      decoration: InputDecoration(
+        labelText: 'اسم المريض *',
+        hintText: 'مثال: محمد أحمد',
+        prefixIcon: const Icon(Icons.person_outline),
+        suffixIcon: _nameCtrl.text.isNotEmpty
+            ? IconButton(
+                tooltip: 'مسح',
+                icon: const Icon(Icons.clear_rounded, size: 18),
+                onPressed: () => setState(() => _nameCtrl.clear()),
+              )
+            : null,
+      ),
+    );
+    final ageField = TextField(
+      controller: _ageCtrl,
+      keyboardType: TextInputType.number,
+      decoration: const InputDecoration(
+        labelText: 'العمر',
+        hintText: '30',
+        prefixIcon: Icon(Icons.cake_outlined),
+      ),
+    );
+    final phoneField = TextField(
+      controller: _phoneCtrl,
+      keyboardType:
+          const TextInputType.numberWithOptions(signed: false),
+      decoration: const InputDecoration(
+        labelText: 'الهاتف',
+        hintText: '07xxxxxxxx',
+        prefixIcon: Icon(Icons.phone_outlined),
+      ),
+    );
+    final idField = TextField(
+      controller: _idCtrl,
+      readOnly: true,
+      style: const TextStyle(fontWeight: FontWeight.w700),
+      decoration: const InputDecoration(
+        labelText: 'ID تلقائي',
+        prefixIcon: Icon(Icons.badge_outlined),
+      ),
+    );
+    final dateField = TextField(
+      controller: _dateCtrl,
+      readOnly: true,
+      onTap: _pickDate,
+      decoration: const InputDecoration(
+        labelText: 'التاريخ',
+        prefixIcon: Icon(Icons.calendar_today_outlined),
+      ),
+    );
+    final notesField = TextField(
+      controller: _notesCtrl,
+      maxLines: 1,
+      decoration: const InputDecoration(
+        labelText: 'ملاحظات (اختياري)',
+        hintText: 'ملاحظة سريرية قصيرة',
+        prefixIcon: Icon(Icons.notes_outlined),
+      ),
+    );
+    const gap = SizedBox(height: 10);
+
     return _sectionCard(
       icon: Icons.person_outline_rounded,
       tint: AppTheme.primary,
       title: 'بيانات المريض',
       subtitle: 'الاسم والعمر ورقم الإيصال والتاريخ',
       children: [
-        TextField(
-          controller: _nameCtrl,
-          textInputAction: TextInputAction.next,
-          style:
-              const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-          decoration: InputDecoration(
-            labelText: 'اسم المريض *',
-            hintText: 'مثال: محمد أحمد',
-            prefixIcon: const Icon(Icons.person_outline),
-            suffixIcon: _nameCtrl.text.isNotEmpty
-                ? IconButton(
-                    tooltip: 'مسح',
-                    icon: const Icon(Icons.clear_rounded, size: 18),
-                    onPressed: () => setState(() => _nameCtrl.clear()),
-                  )
-                : null,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _ageCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'العمر',
-                  hintText: '30',
-                  prefixIcon: Icon(Icons.cake_outlined),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: _phoneCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(signed: false),
-                decoration: const InputDecoration(
-                  labelText: 'الهاتف',
-                  hintText: '07xxxxxxxx',
-                  prefixIcon: Icon(Icons.phone_outlined),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: _idCtrl,
-                readOnly: true,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-                decoration: const InputDecoration(
-                  labelText: 'ID تلقائي',
-                  prefixIcon: Icon(Icons.badge_outlined),
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            SizedBox(
-              width: 168,
-              child: TextField(
-                controller: _dateCtrl,
-                readOnly: true,
-                onTap: _pickDate,
-                decoration: const InputDecoration(
-                  labelText: 'التاريخ',
-                  prefixIcon: Icon(Icons.calendar_today_outlined),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: TextField(
-                controller: _notesCtrl,
-                maxLines: 1,
-                decoration: const InputDecoration(
-                  labelText: 'ملاحظات (اختياري)',
-                  hintText: 'ملاحظة سريرية قصيرة',
-                  prefixIcon: Icon(Icons.notes_outlined),
-                ),
-              ),
-            ),
-          ],
-        ),
+        nameField,
+        gap,
+        LayoutBuilder(builder: (ctx, cons) {
+          // شاشة ضيقة: 2 خانة في السطر + ملاحظات في سطر مستقل.
+          if (cons.maxWidth < 560) {
+            return Column(
+              children: [
+                Row(children: [
+                  Expanded(child: ageField),
+                  const SizedBox(width: 10),
+                  Expanded(child: phoneField),
+                ]),
+                gap,
+                Row(children: [
+                  Expanded(child: idField),
+                  const SizedBox(width: 10),
+                  Expanded(child: dateField),
+                ]),
+                gap,
+                notesField,
+              ],
+            );
+          }
+          // شاشة عريضة: صف كامل للعمر/الهاتف/ID وآخر للتاريخ/الملاحظات.
+          return Column(
+            children: [
+              Row(children: [
+                Expanded(child: ageField),
+                const SizedBox(width: 10),
+                Expanded(child: phoneField),
+                const SizedBox(width: 10),
+                Expanded(child: idField),
+              ]),
+              gap,
+              Row(children: [
+                SizedBox(width: 168, child: dateField),
+                const SizedBox(width: 10),
+                Expanded(child: notesField),
+              ]),
+            ],
+          );
+        }),
       ],
     );
   }
 
   Widget _infoBanner() {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: EdgeInsets.symmetric(
+          horizontal: compact ? 10 : 12, vertical: compact ? 8 : 10),
       decoration: BoxDecoration(
         color: const Color(0xFFE8F1FC),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFB9D4F2)),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Icon(Icons.bolt_rounded,
-              color: AppTheme.primary, size: 20),
-          SizedBox(width: 8),
+              color: AppTheme.primary, size: compact ? 17 : 20),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'إدخال خلال 30 ثانية: استخدم ±0.25 بجانب SPH/CYL، والانتقال تلقائي بين الخانات.',
-              style: TextStyle(fontSize: 12.5, height: 1.6),
+              style: TextStyle(fontSize: compact ? 11 : 12.5, height: 1.5),
             ),
           ),
         ],
@@ -962,22 +991,23 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     List<Widget> actions = const [],
     required List<Widget> children,
   }) {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: EdgeInsets.all(compact ? 10 : 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
+                  width: compact ? 36 : 44,
+                  height: compact ? 36 : 44,
                   decoration: BoxDecoration(
                     color: tint.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(13),
                   ),
-                  child: Icon(icon, color: tint, size: 24),
+                  child: Icon(icon, color: tint, size: compact ? 20 : 24),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -985,12 +1015,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(title,
-                          style: const TextStyle(
-                              fontSize: 15.5,
+                          style: TextStyle(
+                              fontSize: compact ? 14 : 15.5,
                               fontWeight: FontWeight.w800)),
                       Text(subtitle,
                           style: TextStyle(
-                              fontSize: 12,
+                              fontSize: compact ? 10.5 : 12,
                               color: Colors.grey.shade600)),
                     ],
                   ),
@@ -1023,6 +1053,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       subtitle: subtitle,
       actions: [
         IconButton(
+          visualDensity: VisualDensity.compact,
           tooltip: OcrService.isPlatformSupported
               ? 'مسح بالقراءة الضوئية'
               : 'المسح غير متاح على هذا الجهاز',
@@ -1039,11 +1070,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
               : const Icon(Icons.document_scanner_outlined, size: 20),
         ),
         IconButton(
+          visualDensity: VisualDensity.compact,
           tooltip: 'تبديل OD ⇄ OS',
           onPressed: () => _swapEyes(odKeys, osKeys),
           icon: const Icon(Icons.swap_horiz_rounded, size: 20),
         ),
         IconButton(
+          visualDensity: VisualDensity.compact,
           tooltip: 'مسح القسم',
           onPressed: () => _clearKeys([...odKeys, ...osKeys]),
           icon: const Icon(Icons.delete_sweep_outlined, size: 20),
@@ -1095,6 +1128,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       subtitle: subtitle,
       actions: [
         IconButton(
+          visualDensity: VisualDensity.compact,
           tooltip: OcrService.isPlatformSupported
               ? 'مسح بالقراءة الضوئية'
               : 'المسح غير متاح على هذا الجهاز',
@@ -1111,11 +1145,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
               : const Icon(Icons.document_scanner_outlined, size: 20),
         ),
         IconButton(
+          visualDensity: VisualDensity.compact,
           tooltip: 'تبديل OD ⇄ OS',
           onPressed: () => _swapEyes(odKeys, osKeys),
           icon: const Icon(Icons.swap_horiz_rounded, size: 20),
         ),
         IconButton(
+          visualDensity: VisualDensity.compact,
           tooltip: 'مسح القسم',
           onPressed: () => _clearKeys([...odKeys, ...osKeys]),
           icon: const Icon(Icons.delete_sweep_outlined, size: 20),
@@ -1162,8 +1198,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       sph: _c[sphKey]?.text ?? '',
       cyl: _c[cylKey]?.text ?? '',
     );
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: EdgeInsets.all(compact ? 8 : 10),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(14),
@@ -1175,8 +1212,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 5),
+                padding: EdgeInsets.symmetric(
+                    horizontal: compact ? 8 : 10,
+                    vertical: compact ? 4 : 5),
                 decoration: BoxDecoration(
                   color: color,
                   borderRadius: BorderRadius.circular(9),
@@ -1184,13 +1222,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.remove_red_eye_outlined,
-                        size: 14, color: Colors.white),
+                    Icon(Icons.remove_red_eye_outlined,
+                        size: compact ? 12 : 14, color: Colors.white),
                     const SizedBox(width: 5),
                     Text('$eye • $arabic',
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: Colors.white,
-                            fontSize: 12,
+                            fontSize: compact ? 10.5 : 12,
                             fontWeight: FontWeight.w800)),
                   ],
                 ),
@@ -1214,7 +1252,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                   child: Text(
                     'SE ${OpticalCalculations.formatSe(se)}',
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: compact ? 10 : 11.5,
                       fontWeight: FontWeight.w800,
                       color: se == null
                           ? Colors.grey.shade500
@@ -1227,26 +1265,37 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
               const Spacer(),
               Icon(
                 done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                size: 18,
+                size: compact ? 16 : 18,
                 color: done ? Colors.green : Colors.grey.shade400,
               ),
               const SizedBox(width: 4),
               Text(done ? 'مكتملة' : '…',
                   style: TextStyle(
-                      fontSize: 11,
+                      fontSize: compact ? 10 : 11,
                       color: done ? Colors.green.shade700 : Colors.grey.shade500,
                       fontWeight: FontWeight.w700)),
             ],
           ),
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 12,
-            children: [
-              for (var i = 0; i < keys.length; i++)
-                _fieldFor(keys[i], labels[i], accent: color),
-            ],
-          ),
+          // خانات العين في سطر واحد دائماً — تتوزع بالتساوي على العرض المتاح.
+          LayoutBuilder(builder: (ctx, cons) {
+            const gap = 6.0;
+            final n = keys.length;
+            final perField = (cons.maxWidth - gap * (n - 1)) / n;
+            // أزرار +/− فقط عندما يتسع الحقل لها، وإلا تبقى الخانة نظيفة.
+            final allowStepper = perField >= 140;
+            return Row(
+              children: [
+                for (var i = 0; i < n; i++) ...[
+                  if (i > 0) const SizedBox(width: gap),
+                  Expanded(
+                    child: _fieldFor(keys[i], labels[i],
+                        accent: color, allowStepper: allowStepper),
+                  ),
+                ],
+              ],
+            );
+          }),
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -1305,22 +1354,26 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   Widget _copyButton() {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return SizedBox(
       width: double.infinity,
       child: FilledButton.tonalIcon(
         onPressed: _quickFill,
         icon: const Icon(Icons.copy_all_rounded, size: 20),
-        label: const Text('نسخ After ← إلى Lens Meter  (زر واحد)'),
+        label: Text(compact
+            ? 'نسخ After ← Lens Meter'
+            : 'نسخ After ← إلى Lens Meter  (زر واحد)'),
         style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          textStyle: const TextStyle(
-              fontSize: 13.5, fontWeight: FontWeight.w800),
+          minimumSize: Size(48, compact ? 44 : 48),
+          textStyle: TextStyle(
+              fontSize: compact ? 12.5 : 13.5, fontWeight: FontWeight.w800),
         ),
       ),
     );
   }
 
-  Widget _fieldFor(String key, String label, {required Color accent}) {
+  Widget _fieldFor(String key, String label,
+      {required Color accent, required bool allowStepper}) {
     final isDiopter = label == 'SPH' || label == 'CYL';
     final isAxis = label == 'Axis';
     final isKavg = label == 'KAVG';
@@ -1342,7 +1395,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
               ? 1.0
               : 0.1,
       signed: isDiopter,
-      showStepper: isDiopter,
+      showStepper: isDiopter && allowStepper,
+      fillWidth: true,
       autoAdvanceLength: isAxis
           ? 3
           : isCva
@@ -1359,8 +1413,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   // ── الشريط السفلي ──
 
   Widget _bottomBar() {
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
+      padding: EdgeInsets.fromLTRB(
+          compact ? 10 : 14, compact ? 8 : 10, compact ? 10 : 14, compact ? 12 : 18),
       decoration: BoxDecoration(
         color: Colors.white,
         boxShadow: [
@@ -1387,8 +1443,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                           child: CircularProgressIndicator(
                               strokeWidth: 2, color: Colors.white),
                         )
-                      : const Icon(Icons.print_rounded),
-                  label: const Text('معاينة وطباعة • 3 نسخ'),
+                      : const Icon(Icons.print_rounded, size: 20),
+                  label: Text(
+                      compact ? 'طباعة (3 نسخ)' : 'معاينة وطباعة • 3 نسخ'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: Size(48, compact ? 46 : 52),
+                    textStyle: TextStyle(
+                        fontSize: compact ? 12.5 : 15,
+                        fontWeight: FontWeight.w800),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1404,12 +1467,18 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                         )
                       : const Icon(Icons.save_alt_rounded, size: 20),
                   label: const Text('حفظ'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: Size(48, compact ? 46 : 52),
+                    textStyle: TextStyle(
+                        fontSize: compact ? 12.5 : 14,
+                        fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 52,
-                height: 52,
+                width: compact ? 46 : 52,
+                height: compact ? 46 : 52,
                 child: OutlinedButton(
                   onPressed: _newReceipt,
                   style: OutlinedButton.styleFrom(

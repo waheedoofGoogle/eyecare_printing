@@ -19,6 +19,9 @@ class QuickOpticsField extends StatefulWidget {
   final ValueChanged<String>? onChangedExternal;
   final Color accent;
 
+  /// ملء عرض الأصل (Row/Expanded) بدل العرض الثابت — للتخطيط المضغوط.
+  final bool fillWidth;
+
   const QuickOpticsField({
     super.key,
     required this.label,
@@ -32,6 +35,7 @@ class QuickOpticsField extends StatefulWidget {
     this.autoAdvanceLength = 5,
     this.onChangedExternal,
     this.accent = const Color(0xFF0B5CAD),
+    this.fillWidth = false,
   });
 
   @override
@@ -101,6 +105,10 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
 
   @override
   Widget build(BuildContext context) {
+    // وضع مضغوط على الشاشات الضيقة: خط أصغر وأزرار أنحف.
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final inputH = compact ? 40.0 : 48.0;
+
     final hasValue = widget.controller.text.trim().isNotEmpty;
     final borderColor = _focused
         ? widget.accent
@@ -114,11 +122,15 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
             : const Color(0xFFF7F9FC);
 
     final input = Container(
-      width: widget.showStepper ? 78 : 72,
-      height: 48,
+      width: widget.fillWidth
+          ? double.infinity
+          : widget.showStepper
+              ? (compact ? 64.0 : 78.0)
+              : 72,
+      height: inputH,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(compact ? 10 : 12),
         border: Border.all(
             color: borderColor, width: _focused ? 1.8 : 1.2),
       ),
@@ -132,10 +144,10 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
           FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-.]')),
         ],
         textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontSize: 16,
+        style: TextStyle(
+          fontSize: compact ? 13.5 : 16,
           fontWeight: FontWeight.w800,
-          fontFeatures: [FontFeature.tabularFigures()],
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
         decoration: InputDecoration(
           isDense: true,
@@ -146,7 +158,7 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
           hintText: widget.hint ?? '0.00',
           hintStyle: TextStyle(
               color: Colors.grey.shade400,
-              fontSize: 13,
+              fontSize: compact ? 11.5 : 13,
               fontWeight: FontWeight.w400),
         ),
         textInputAction: widget.nextFocus != null
@@ -157,58 +169,69 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
       ),
     );
 
+    final labelChip = Container(
+      padding: EdgeInsets.symmetric(
+          horizontal: compact ? 7 : 8, vertical: compact ? 1 : 2),
+      decoration: BoxDecoration(
+        color: hasValue
+            ? widget.accent
+            : Colors.grey.shade200,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        widget.label,
+        style: TextStyle(
+          fontSize: compact ? 9.5 : 11,
+          fontWeight: FontWeight.w800,
+          color: hasValue ? Colors.white : Colors.grey.shade700,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+
+    Widget field;
+    if (!widget.showStepper) {
+      field = input;
+    } else {
+      field = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _stepBtn(Icons.remove_rounded, () => _adjust(-widget.step),
+              height: inputH, compact: compact),
+          SizedBox(width: compact ? 3 : 4),
+          if (widget.fillWidth) Expanded(child: input) else input,
+          SizedBox(width: compact ? 3 : 4),
+          _stepBtn(Icons.add_rounded, () => _adjust(widget.step),
+              height: inputH, compact: compact),
+        ],
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: hasValue
-                ? widget.accent
-                : Colors.grey.shade200,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            widget.label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w800,
-              color: hasValue ? Colors.white : Colors.grey.shade700,
-              letterSpacing: 0.3,
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        if (!widget.showStepper)
-          input
-        else
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _stepBtn(Icons.remove_rounded, () => _adjust(-widget.step)),
-              const SizedBox(width: 4),
-              input,
-              const SizedBox(width: 4),
-              _stepBtn(Icons.add_rounded, () => _adjust(widget.step)),
-            ],
-          ),
+        labelChip,
+        SizedBox(height: compact ? 4 : 6),
+        field,
       ],
     );
   }
 
-  Widget _stepBtn(IconData icon, VoidCallback onTap) {
+  Widget _stepBtn(IconData icon, VoidCallback onTap,
+      {required double height, required bool compact}) {
     return Material(
       color: widget.accent.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(10),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         // ضغطة مطوّلة للتكرار السريع
         onLongPress: onTap,
         child: SizedBox(
-          width: 40,
-          height: 48,
-          child: Icon(icon, size: 20, color: widget.accent),
+          width: compact ? 30 : 40,
+          height: height,
+          child: Icon(icon,
+              size: compact ? 17 : 20, color: widget.accent),
         ),
       ),
     );
