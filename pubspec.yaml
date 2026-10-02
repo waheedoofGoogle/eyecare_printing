@@ -71,6 +71,7 @@ flutter:
 
   assets:
     - assets/fonts/Cairo.ttf
+    - assets/fonts/NotoSansArabic-Regular.ttf
 
   fonts:
     - family: Cairo
