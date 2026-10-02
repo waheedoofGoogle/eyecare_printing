@@ -20,20 +20,29 @@ class OcrScanResult {
 class OcrService {
   OcrService({ImagePicker? picker, TextRecognizer? recognizer})
       : _picker = picker ?? ImagePicker(),
-        _recognizer =
-            recognizer ?? TextRecognizer(script: TextRecognitionScript.latin);
+        _injectedRecognizer = recognizer;
 
   final ImagePicker _picker;
-  final TextRecognizer _recognizer;
+  final TextRecognizer? _injectedRecognizer;
+  TextRecognizer? _lazyRecognizer;
+
+  /// إنشاء المُتعرِّف فقط عند الحاجة (ML Kit غير متاح على ويندوز/ويب).
+  TextRecognizer get _recognizer =>
+      _injectedRecognizer ??
+      (_lazyRecognizer ??=
+          TextRecognizer(script: TextRecognitionScript.latin));
+
+  static bool get _supported => !Platform.isWindows && !Platform.isLinux;
+
+  /// هل يدعم المنصة الحالي المسح الضوئي (أندرويد/iOS فقط)؟
+  static bool get isPlatformSupported => _supported;
 
   /// التقاط صورة (كاميرا أو معرض) وتحليلها كاملة.
   Future<OcrScanResult> scan({
     required ImageSource source,
     int imageQuality = 85,
   }) async {
-    if (Platform.isWindows || Platform.isLinux) {
-      throw OcrException.unsupported;
-    }
+    if (!_supported) throw OcrException.unsupported;
     final XFile? file = await _pickImage(source, imageQuality);
     if (file == null) throw OcrException.cancelled;
     final text = await recognize(File(file.path));
@@ -51,6 +60,7 @@ class OcrService {
 
   /// استخراج النص الخام من ملف صورة.
   Future<String> recognize(File image) async {
+    if (!_supported) throw OcrException.unsupported;
     try {
       final input = InputImage.fromFile(image);
       final result = await _recognizer.processImage(input);
@@ -66,7 +76,8 @@ class OcrService {
 
   Future<void> dispose() async {
     try {
-      await _recognizer.close();
+      await _lazyRecognizer?.close();
+      _lazyRecognizer = null;
     } catch (_) {}
   }
 }

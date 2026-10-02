@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'screens/exam_form_screen.dart';
+import 'screens/home_shell.dart';
 import 'theme/app_theme.dart';
 
 void main() {
@@ -16,7 +16,7 @@ class EyeCareApp extends StatelessWidget {
       title: 'فحص النظر — طباعة الإيصالات',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
-      home: const ExamFormScreen(),
+      home: const HomeShell(),
     );
   }
 }

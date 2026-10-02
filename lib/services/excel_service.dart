@@ -58,8 +58,8 @@ class ExcelService {
 
   // ── تصدير ──
 
-  /// تصدير كل البيانات إلى ملف .xlsx ومشاركته. يرجع مسار الملف.
-  Future<String> exportAndShare() async {
+  /// توليد بايتات ملف النسخة الاحتياطية (.xlsx) — قابل للاختبار بدون مشاركة.
+  Future<List<int>> buildBackupBytes() async {
     final patients = await _db.getAllPatients();
     final exams = await _db.getAllExams();
     if (patients.isEmpty && exams.isEmpty) throw ExcelException.noData;
@@ -79,6 +79,15 @@ class ExcelService {
     if (bytes == null || bytes.isEmpty) {
       throw const ExcelException('تعذّر حفظ ملف Excel.');
     }
+    return bytes;
+  }
+
+  /// تصدير كل البيانات إلى ملف .xlsx ومشاركته. يرجع مسار الملف.
+  Future<String> exportAndShare() async {
+    final patients = await _db.getAllPatients();
+    final exams = await _db.getAllExams();
+    final bytes = await buildBackupBytes();
+
     final dir = await getTemporaryDirectory();
     final stamp = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
     final path = p.join(dir.path, 'eyecare_backup_$stamp.xlsx');

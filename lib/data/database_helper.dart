@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -22,6 +23,14 @@ class DatabaseHelper {
   static const _dbVersion = 1;
 
   Database? _db;
+  String? _pathOverride;
+
+  /// حقن مسار قاعدة بيانات مختلف للاختبارات (مثل ':memory:').
+  @visibleForTesting
+  void debugOverridePath(String path) {
+    _pathOverride = path;
+    _db = null;
+  }
 
   Future<Database> get database async {
     final existing = _db;
@@ -32,6 +41,18 @@ class DatabaseHelper {
 
   Future<Database> _open() async {
     try {
+      final override = _pathOverride;
+      if (override != null) {
+        sqfliteFfiInit();
+        return await databaseFactoryFfi.openDatabase(
+          override,
+          options: OpenDatabaseOptions(
+            version: _dbVersion,
+            onConfigure: _onConfigure,
+            onCreate: _onCreate,
+          ),
+        );
+      }
       if (Platform.isWindows || Platform.isLinux) {
         sqfliteFfiInit();
         final factory = databaseFactoryFfi;

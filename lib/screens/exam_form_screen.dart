@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -135,15 +136,25 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     }
   }
 
+  Future<int> _nextSeq() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final seq = (prefs.getInt('last_seq') ?? 0) + 1;
+      await prefs.setInt('last_seq', seq);
+      return seq;
+    } catch (_) {
+      // في حال تعذر الوصول للتفضيلات نستخدم تسلسلاً مؤقتاً غير متكرر.
+      return DateTime.now().millisecondsSinceEpoch % 1000000;
+    }
+  }
+
   Future<void> _initAutoValues() async {
     _date = DateTime.now();
     _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
-    final prefs = await SharedPreferences.getInstance();
-    final seq = (prefs.getInt('last_seq') ?? 0) + 1;
-    await prefs.setInt('last_seq', seq);
+    final seq = await _nextSeq();
     final id =
         '${DateFormat('yyyyMMdd').format(_date)}-${seq.toString().padLeft(3, '0')}';
-    setState(() => _idCtrl.text = id);
+    if (mounted) setState(() => _idCtrl.text = id);
   }
 
   Future<void> _newReceipt() async {
@@ -167,9 +178,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       );
       if (ok != true) return;
     }
-    final prefs = await SharedPreferences.getInstance();
-    final seq = (prefs.getInt('last_seq') ?? 0) + 1;
-    await prefs.setInt('last_seq', seq);
+    final seq = await _nextSeq();
     setState(() {
       _nameCtrl.clear();
       _ageCtrl.clear();
@@ -380,7 +389,6 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         'beforeOS': exam.refractionBeforeOS,
         'afterOD': exam.refractionAfterOD,
         'afterOS': exam.refractionAfterOS,
-        'notes': exam.notes,
       };
       final lens = {
         'topOD': exam.lensMeterTopOD,
@@ -393,8 +401,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         patientId: pid,
         date: exam.date,
         code: exam.id,
-        refractionJson: refr.toString(),
-        lensmeterJson: lens.toString(),
+        refractionJson: jsonEncode(refr),
+        lensmeterJson: jsonEncode(lens),
         notes: _notesCtrl.text.trim(),
         createdAt: now,
       );
@@ -1015,8 +1023,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       subtitle: subtitle,
       actions: [
         IconButton(
-          tooltip: 'مسح بالقراءة الضوئية',
-          onPressed: _scanningSection != null
+          tooltip: OcrService.isPlatformSupported
+              ? 'مسح بالقراءة الضوئية'
+              : 'المسح غير متاح على هذا الجهاز',
+          onPressed: !OcrService.isPlatformSupported ||
+                  _scanningSection != null
               ? null
               : () => _scanSection(prefix, '$title $subtitle'),
           icon: _scanningSection == prefix
@@ -1084,8 +1095,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       subtitle: subtitle,
       actions: [
         IconButton(
-          tooltip: 'مسح بالقراءة الضوئية',
-          onPressed: _scanningSection != null
+          tooltip: OcrService.isPlatformSupported
+              ? 'مسح بالقراءة الضوئية'
+              : 'المسح غير متاح على هذا الجهاز',
+          onPressed: !OcrService.isPlatformSupported ||
+                  _scanningSection != null
               ? null
               : () => _scanSection(prefix, '$title $subtitle'),
           icon: _scanningSection == prefix
