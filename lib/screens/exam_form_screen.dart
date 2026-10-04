@@ -56,6 +56,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   int? _patientId;
   int? _examId;
   DateTime _date = DateTime.now();
+  PrintPosition _printPosition = PrintPosition.top;
 
   @override
   void initState() {
@@ -620,7 +621,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     }
     setState(() => _printing = true);
     try {
-      await ReceiptPdfService.printReceiptPage(_collect());
+      await ReceiptPdfService.printReceiptPage(
+        _collect(),
+        position: _printPosition,
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -1841,73 +1845,127 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              flex: 3,
-              child: FilledButton.icon(
-                onPressed: _printing ? null : _print,
-                icon: _printing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.print_rounded, size: 20),
-                label: Text(
-                  compact ? 'طباعة (نصف A5)' : 'معاينة وطباعة • نصف A5',
+            Row(
+              children: [
+                Icon(
+                  Icons.print_outlined,
+                  size: 16,
+                  color: Colors.grey.shade600,
                 ),
-                style: FilledButton.styleFrom(
-                  minimumSize: Size(48, compact ? 46 : 52),
-                  textStyle: TextStyle(
-                    fontSize: compact ? 12.5 : 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: OutlinedButton.icon(
-                onPressed: _saving ? null : _saveToArchive,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.save_alt_rounded, size: 20),
-                label: const Text('حفظ'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: Size(48, compact ? 46 : 52),
-                  textStyle: TextStyle(
-                    fontSize: compact ? 12.5 : 14,
+                const SizedBox(width: 6),
+                Text(
+                  'موضع الطباعة على A5:',
+                  style: TextStyle(
+                    fontSize: compact ? 11.5 : 12.5,
                     fontWeight: FontWeight.w700,
+                    color: Colors.grey.shade700,
                   ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: SegmentedButton<PrintPosition>(
+                    segments: const [
+                      ButtonSegment<PrintPosition>(
+                        value: PrintPosition.top,
+                        label: Text('علوي'),
+                        icon: Icon(Icons.vertical_align_top_rounded, size: 16),
+                      ),
+                      ButtonSegment<PrintPosition>(
+                        value: PrintPosition.bottom,
+                        label: Text('سفلي'),
+                        icon: Icon(Icons.vertical_align_bottom_rounded, size: 16),
+                      ),
+                    ],
+                    selected: {_printPosition},
+                    onSelectionChanged: (sel) =>
+                        setState(() => _printPosition = sel.first),
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      textStyle: TextStyle(
+                        fontSize: compact ? 11.5 : 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: compact ? 46 : 52,
-              height: compact ? 46 : 52,
-              child: OutlinedButton(
-                onPressed: _newReceipt,
-                style: OutlinedButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: FilledButton.icon(
+                    onPressed: _printing ? null : _print,
+                    icon: _printing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.print_rounded, size: 20),
+                    label: Text(
+                      compact
+                          ? 'طباعة (A5 ${_printPosition.label})'
+                          : 'معاينة وطباعة • A5 ${_printPosition.label}',
+                    ),
+                    style: FilledButton.styleFrom(
+                      minimumSize: Size(48, compact ? 46 : 52),
+                      textStyle: TextStyle(
+                        fontSize: compact ? 12.5 : 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                 ),
-                child: const Tooltip(
-                  message: 'إيصال جديد',
-                  child: Icon(Icons.add_circle_outline_rounded, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: OutlinedButton.icon(
+                    onPressed: _saving ? null : _saveToArchive,
+                    icon: _saving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.save_alt_rounded, size: 20),
+                    label: const Text('حفظ'),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: Size(48, compact ? 46 : 52),
+                      textStyle: TextStyle(
+                        fontSize: compact ? 12.5 : 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: compact ? 46 : 52,
+                  height: compact ? 46 : 52,
+                  child: OutlinedButton(
+                    onPressed: _newReceipt,
+                    style: OutlinedButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    child: const Tooltip(
+                      message: 'إيصال جديد',
+                      child: Icon(Icons.add_circle_outline_rounded, size: 22),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

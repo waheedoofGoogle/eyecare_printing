@@ -107,14 +107,39 @@ class _HistoryScreenState extends State<HistoryScreen> {
     if (model.patientName.isEmpty) {
       model.patientName = '—';
     }
+    final position = await _askPrintPosition();
+    if (position == null || !mounted) return;
     try {
-      await ReceiptPdfService.printReceiptPage(model);
+      await ReceiptPdfService.printReceiptPage(model, position: position);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('خطأ في الطباعة: $e')));
       }
     }
+  }
+
+  /// حوار اختيار موضع الطباعة على ورقة A5 (علوي / سفلي).
+  Future<PrintPosition?> _askPrintPosition() {
+    return showDialog<PrintPosition>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('موضع الطباعة على A5؟'),
+        content: const Text('اختر القسم الذي سيُطبع فيه التقرير (النصف الآخر يبقى فارغاً).'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.pop(ctx, PrintPosition.top),
+            icon: const Icon(Icons.vertical_align_top_rounded, size: 18),
+            label: const Text('علوي'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, PrintPosition.bottom),
+            icon: const Icon(Icons.vertical_align_bottom_rounded, size: 18),
+            label: const Text('سفلي'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// فحص جديد لمريض موجود: ينقل بيانات المريض إلى شاشة الإدخال
@@ -133,7 +158,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  Future<void> _editRecord(ExamRecord rec) async {    final model = ExamRecordMapper.toModel(
+  Future<void> _editRecord(ExamRecord rec) async {
+    final model = ExamRecordMapper.toModel(
       rec,
       patientName: rec.patientName ?? _selectedPatient?.name ?? '',
       age: _selectedPatient?.age ?? '',

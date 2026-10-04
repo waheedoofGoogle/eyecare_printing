@@ -8,7 +8,17 @@ import '../models/eye_exam_model.dart';
 /// خطوط الطباعة: Cairo أساسي + NotoSansArabic لاسم المريض فقط.
 typedef _Fonts = ({pw.Font cairo, pw.Font noto});
 
-/// خدمة توليد تقرير فحص بصريات على نصف ورقة A5 (148مم × 105مم).
+/// موضع التقرير على ورقة A5 الكاملة (148مم × 210مم).
+/// التقرير نفسه بحجم نصف A5، والموضع يحدد إن كان في الأعلى أو الأسفل
+/// مع ترك النصف الآخر فارغاً وخط قص فاصل.
+enum PrintPosition {
+  top,
+  bottom;
+
+  String get label => this == top ? 'علوي' : 'سفلي';
+}
+/// خدمة توليد تقرير فحص بصريات على ورقة A5 (148مم × 210مم).
+/// التقرير نفسه بحجم نصف A5، ويُطبع في القسم العلوي أو السفلي حسب الاختيار.
 ///
 /// التخطيط (شبكة 2×2):
 ///  - أعلى يمين: اسم المريض / أعلى يسار: العمر
@@ -20,8 +30,13 @@ class ReceiptPdfService {
   static const _headerGrey = PdfColors.grey200;
 
   /// قياس نصف A5: العرض 148مم والارتفاع 105مم (نصف ارتفاع A5).
+  /// محفوظ للتوافق — الطباعة الفعلية تتم على ورقة A5 كاملة ([a5Full]).
   static PdfPageFormat get halfA5 =>
       PdfPageFormat(148 * PdfPageFormat.mm, 105 * PdfPageFormat.mm);
+
+  /// ورقة A5 كاملة: العرض 148مم والارتفاع 210مم.
+  static PdfPageFormat get a5Full =>
+      PdfPageFormat(148 * PdfPageFormat.mm, 210 * PdfPageFormat.mm);
 
   static Future<_Fonts> _loadFonts() async {
     final cairo = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo.ttf'));
@@ -45,28 +60,70 @@ class ReceiptPdfService {
 
   static String _v(Map<String, String> m, String k) => (m[k] ?? '').trim();
 
-  /// المعاينة / الطباعة — تُستدعى من الواجهة. صفحة واحدة بنصف A5.
-  static Future<void> printReceiptPage(EyeExamModel exam) async {
-    final bytes = await buildPdfBytes(exam);
+  /// المعاينة / الطباعة — تُستدعى من الواجهة. صفحة A5 كاملة
+  /// والتقرير في القسم العلوي أو السفلي حسب [position].
+  static Future<void> printReceiptPage(
+    EyeExamModel exam, {
+    PrintPosition position = PrintPosition.top,
+  }) async {
+    final bytes = await buildPdfBytes(exam, position: position);
     await Printing.layoutPdf(
       onLayout: (PdfPageFormat format) async => bytes,
     );
   }
 
   /// بايتات الـ PDF (قابلة للاختبار بدون طباعة فعلية).
-  static Future<Uint8List> buildPdfBytes(EyeExamModel exam) async {
+  static Future<Uint8List> buildPdfBytes(
+    EyeExamModel exam, {
+    PrintPosition position = PrintPosition.top,
+  }) async {
     final fonts = await _loadFonts();
     final pdf = pw.Document();
 
     pdf.addPage(
       pw.Page(
-        pageFormat: halfA5,
+        pageFormat: a5Full,
         margin: const pw.EdgeInsets.all(10),
-        build: (pw.Context context) => _buildHalfA5Report(exam, fonts),
+        build: (pw.Context context) => _buildA5Page(exam, fonts, position),
       ),
     );
 
     return pdf.save();
+  }
+
+  /// صفحة A5 كاملة: التقرير (نصف A5) في الأعلى أو الأسفل،
+  /// والنصف الآخر فارغ مع خط قص متقطع فاصل.
+  static pw.Widget _buildA5Page(
+    EyeExamModel data,
+    _Fonts fonts,
+    PrintPosition position,
+  ) {
+    final report = _buildHalfA5Report(data, fonts);
+    final cutHint = pw.Text(
+      '✂ - - - - - - - - - - - - - - - - - - - - قص هنا - - - - - - - - - - - - - - - - - - - -',
+      textAlign: pw.TextAlign.center,
+      style: const pw.TextStyle(fontSize: 6, color: PdfColors.grey600),
+    );
+    if (position == PrintPosition.top) {
+      return pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          report,
+          pw.SizedBox(height: 8),
+          cutHint,
+          pw.Spacer(),
+        ],
+      );
+    }
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        pw.Spacer(),
+        cutHint,
+        pw.SizedBox(height: 8),
+        report,
+      ],
+    );
   }
 
   /// التقرير الكامل على نصف A5.
