@@ -28,6 +28,7 @@ enum PrintPosition {
 class ReceiptPdfService {
   static const _black = PdfColors.black;
   static const _headerGrey = PdfColors.grey200;
+  static const _centerBlue = PdfColors.blue;
 
   /// قياس نصف A5: العرض 148مم والارتفاع 105مم (نصف ارتفاع A5).
   /// محفوظ للتوافق — الطباعة الفعلية تتم على ورقة A5 كاملة ([a5Full]).
@@ -140,6 +141,10 @@ class ReceiptPdfService {
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
+          // ── اسم المركز في الأعلى فقط ──
+          _centerName(fonts),
+          pw.SizedBox(height: 3),
+
           // ── الترويسة: اسم المريض (يمين) + العمر (يسار) ──
           _patientHeader(data, fonts),
           pw.SizedBox(height: 3),
@@ -169,6 +174,20 @@ class ReceiptPdfService {
           pw.SizedBox(height: 2),
           pw.Divider(thickness: 0.8, color: _black),
         ],
+      ),
+    );
+  }
+
+  // ══════════ اسم المركز (أعلى التقرير فقط) ══════════
+  static pw.Widget _centerName(_Fonts fonts) {
+    return pw.Text(
+      'EYE CARE CENTER',
+      textAlign: pw.TextAlign.center,
+      style: pw.TextStyle(
+        font: fonts.cairo,
+        fontSize: 13,
+        fontWeight: pw.FontWeight.bold,
+        color: _centerBlue,
       ),
     );
   }
