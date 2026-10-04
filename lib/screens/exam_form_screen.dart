@@ -58,6 +58,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   DateTime _date = DateTime.now();
   PrintPosition _printPosition = PrintPosition.top;
 
+  /// هل الشاشة مفتوحة من داخل ملف مريض؟ (فحص جديد أو تعديل)
+  /// في هذه الحالة بيانات المريض مقفلة والفحص ينتمي له،
+  /// وحقل ID يعني رقم الفحص/الإيصال فقط وليس رقم المريض.
+  bool get _lockedToPatient =>
+      widget.prefillPatient != null || widget.patientId != null;
+
   @override
   void initState() {
     super.initState();
@@ -158,8 +164,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     }
   }
 
-  /// القيم الابتدائية للإيصال الجديد: التاريخ فقط.
-  /// رقم الإيصال (ID) يدوي وإجباري — لا يُولَّد تلقائياً.
+  /// القيم الابتدائية للفحص الجديد: التاريخ فقط.
+  /// رقم الفحص (ID) يدوي وإجباري — لا يُولَّد تلقائياً.
   void _initManualValues() {
     _date = DateTime.now();
     _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
@@ -175,8 +181,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('إيصال جديد؟'),
-          content: const Text('سيتم مسح بيانات الإيصال الحالي.'),
+          title: const Text('فحص جديد؟'),
+          content: const Text('سيتم مسح بيانات الفحص الحالي.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -192,24 +198,29 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       if (ok != true) return;
     }
     setState(() {
-      _nameCtrl.clear();
-      _ageCtrl.clear();
-      _phoneCtrl.clear();
+      // في وضع المريض المقفل: نحتفظ ببيانات المريض وارتباطه،
+      // نمسح فقط خانات الفحص ورقم الفحص (ID) والتاريخ والملاحظات.
+      final keepPatient = _lockedToPatient;
+      if (!keepPatient) {
+        _nameCtrl.clear();
+        _ageCtrl.clear();
+        _phoneCtrl.clear();
+      }
       _notesCtrl.clear();
       _idCtrl.clear();
       for (final ctrl in _c.values) {
         ctrl.clear();
       }
-      // فكّ الارتباط بالسجل السابق حتى لا يُعدَّل عليه عند الحفظ التالي.
+      // فكّ الارتباط بسجل الفحص السابق فقط؛ ارتباط المريض يبقى إن كان مقفلاً.
       _examId = null;
-      _patientId = null;
+      if (!keepPatient) _patientId = null;
       _date = DateTime.now();
       _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
     });
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('إيصال جديد — أدخل رقم الإيصال (ID) يدوياً'),
+          content: Text('فحص جديد — أدخل رقم الفحص (ID) يدوياً'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -390,7 +401,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     if (code.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('أدخل رقم الإيصال (ID) يدوياً — الحقل إجباري'),
+          content: Text('أدخل رقم الفحص (ID) يدوياً — الحقل إجباري'),
           behavior: SnackBarBehavior.floating,
           backgroundColor: Color(0xFFB00020),
         ),
@@ -400,14 +411,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     setState(() => _saving = true);
     try {
       final db = DatabaseHelper.instance;
-      // منع تكرار رقم الإيصال اليدوي.
+      // منع تكرار رقم الفحص اليدوي (ID = code الفحص وليس رقم المريض).
       final existing = await db.findExamByCode(code);
       if (existing != null && existing.id != _examId) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'رقم الإيصال "$code" مستخدم مسبقاً — أدخل رقماً مختلفاً',
+                'رقم الفحص "$code" مستخدم مسبقاً — أدخل رقماً مختلفاً',
               ),
               backgroundColor: Colors.red.shade700,
               behavior: SnackBarBehavior.floating,
@@ -486,10 +497,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('تم حفظ الفحص برقم ${exam.id} في الأرشيف'),
+            content: Text('تم حفظ الفحص برقم $code للمريض $name'),
             behavior: SnackBarBehavior.floating,
           ),
         );
+      }
+      // عند الفتح من ملف مريض: ارجع لتُحدَّث قائمة الفحوصات.
+      if (_lockedToPatient && mounted) {
+        Navigator.of(context).pop(true);
+        return;
       }
     } on Exception catch (e) {
       if (mounted) {
@@ -612,7 +628,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     if (_idCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('أدخل رقم الإيصال (ID) يدوياً — الحقل إجباري'),
+          content: Text('أدخل رقم الفحص (ID) يدوياً — الحقل إجباري'),
           behavior: SnackBarBehavior.floating,
           backgroundColor: Color(0xFFB00020),
         ),
@@ -674,16 +690,21 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lockedName = _lockedToPatient ? _nameCtrl.text.trim() : null;
     return Directionality(
       textDirection: ui.TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
-          title: const Column(
+          title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('فحص النظر'),
-              Text(
-                'إدخال سريع — تقرير نصف A5 (4 جداول)',
+              Text(_lockedToPatient && lockedName != null && lockedName.isNotEmpty
+                  ? 'فحص جديد — $lockedName'
+                  : _examId != null
+                      ? 'تعديل الفحص'
+                      : 'فحص النظر'),
+              const Text(
+                'ID = رقم الفحص/الإيصال (يدوي) — وليس رقم المريض',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w400,
@@ -986,15 +1007,18 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   // ── بيانات المريض ──
 
   Widget _patientCard() {
+    final locked = _lockedToPatient;
     final nameField = TextField(
       controller: _nameCtrl,
+      readOnly: locked,
+      enabled: !locked,
       textInputAction: TextInputAction.next,
       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
       decoration: InputDecoration(
-        labelText: 'اسم المريض *',
+        labelText: locked ? 'المريض (من ملفه — مقفل)' : 'اسم المريض *',
         hintText: 'مثال: محمد أحمد',
-        prefixIcon: const Icon(Icons.person_outline),
-        suffixIcon: _nameCtrl.text.isNotEmpty
+        prefixIcon: Icon(locked ? Icons.lock_outline : Icons.person_outline),
+        suffixIcon: !locked && _nameCtrl.text.isNotEmpty
             ? IconButton(
                 tooltip: 'مسح',
                 icon: const Icon(Icons.clear_rounded, size: 18),
@@ -1005,6 +1029,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
     final ageField = TextField(
       controller: _ageCtrl,
+      readOnly: locked,
+      enabled: !locked,
       keyboardType: TextInputType.number,
       decoration: const InputDecoration(
         labelText: 'العمر',
@@ -1014,6 +1040,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
     final phoneField = TextField(
       controller: _phoneCtrl,
+      readOnly: locked,
+      enabled: !locked,
       keyboardType: const TextInputType.numberWithOptions(signed: false),
       decoration: const InputDecoration(
         labelText: 'الهاتف',
@@ -1023,11 +1051,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
     final idField = TextField(
       controller: _idCtrl,
+      autofocus: locked,
       textInputAction: TextInputAction.next,
       style: const TextStyle(fontWeight: FontWeight.w700),
       decoration: InputDecoration(
-        labelText: 'ID *',
-        hintText: 'أدخل رقم الإيصال يدوياً',
+        labelText: 'رقم الفحص (ID) *',
+        hintText: 'أدخل رقم الفحص يدوياً',
         prefixIcon: const Icon(Icons.badge_outlined),
         errorText: _idCtrl.text.trim().isEmpty ? 'إجباري' : null,
         suffixIcon: _idCtrl.text.isNotEmpty
@@ -1062,8 +1091,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     return _sectionCard(
       icon: Icons.person_outline_rounded,
       tint: AppTheme.primary,
-      title: 'بيانات المريض',
-      subtitle: 'الاسم والعمر ورقم الإيصال والتاريخ',
+      title: locked ? 'المريض + رقم الفحص' : 'بيانات المريض',
+      subtitle: locked
+          ? 'الفحص ينتمي لهذا المريض — ID هو رقم الفحص فقط'
+          : 'الاسم والعمر ورقم الفحص والتاريخ',
       children: [
         nameField,
         gap,
