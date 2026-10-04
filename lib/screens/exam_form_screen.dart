@@ -747,13 +747,17 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                                     ],
                                   );
                                 }
-                                return Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(child: refraction),
-                                    const SizedBox(width: 12),
-                                    Expanded(child: kerato),
-                                  ],
+                                return Directionality(
+                                  textDirection: ui.TextDirection.ltr,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: refraction),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: kerato),
+                                    ],
+                                  ),
                                 );
                               },
                             ),
@@ -773,13 +777,17 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                                     ],
                                   );
                                 }
-                                return Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(child: best),
-                                    const SizedBox(width: 12),
-                                    Expanded(child: lens),
-                                  ],
+                                return Directionality(
+                                  textDirection: ui.TextDirection.ltr,
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: best),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: lens),
+                                    ],
+                                  ),
                                 );
                               },
                             ),
@@ -1504,15 +1512,18 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: _fieldFor(valueKey, title, accent: color),
-              ),
-              const SizedBox(width: 6),
-              Expanded(flex: 2, child: _fieldFor(axKey, 'Ax', accent: color)),
-            ],
+          Directionality(
+            textDirection: ui.TextDirection.ltr,
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: _fieldFor(valueKey, title, accent: color),
+                ),
+                const SizedBox(width: 6),
+                Expanded(flex: 2, child: _fieldFor(axKey, 'Ax', accent: color)),
+              ],
+            ),
           ),
         ],
       );
@@ -1687,14 +1698,18 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          // خانات العين في سطر واحد دائماً — تتوزع بالتساوي على العرض المتاح.
-          Row(
-            children: [
-              for (var i = 0; i < keys.length; i++) ...[
-                if (i > 0) const SizedBox(width: 6),
-                Expanded(child: _fieldFor(keys[i], labels[i], accent: color)),
+          // خانات العين في سطر واحد دائماً — LTR لتطابق ترتيب الطباعة
+          // (SPH → CYL → Axis من اليسار لليمين) مع بقاء التطبيق عربياً.
+          Directionality(
+            textDirection: ui.TextDirection.ltr,
+            child: Row(
+              children: [
+                for (var i = 0; i < keys.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 6),
+                  Expanded(child: _fieldFor(keys[i], labels[i], accent: color)),
+                ],
               ],
-            ],
+            ),
           ),
           const SizedBox(height: 8),
           Align(
