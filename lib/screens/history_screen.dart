@@ -117,8 +117,23 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
-  Future<void> _editRecord(ExamRecord rec) async {
-    final model = ExamRecordMapper.toModel(
+  /// فحص جديد لمريض موجود: ينقل بيانات المريض إلى شاشة الإدخال
+  /// (الاسم/العمر/الهاتف + patientId) مع خانات فحص فارغة وID يدوي فارغ.
+  Future<void> _newExamForPatient(PatientModel p) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ExamFormScreen(prefillPatient: p),
+      ),
+    );
+    if (!mounted) return;
+    if (_selectedPatient != null) {
+      await _openPatient(_selectedPatient!);
+    } else {
+      await _refresh();
+    }
+  }
+
+  Future<void> _editRecord(ExamRecord rec) async {    final model = ExamRecordMapper.toModel(
       rec,
       patientName: rec.patientName ?? _selectedPatient?.name ?? '',
       age: _selectedPatient?.age ?? '',
@@ -346,6 +361,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
             child: _selectedPatient == null ? _buildSearchTab() : _buildExamsTab(),
           ),
         ),
+        floatingActionButton: _selectedPatient == null
+            ? null
+            : FloatingActionButton.extended(
+                onPressed: () => _newExamForPatient(_selectedPatient!),
+                icon: const Icon(Icons.add_rounded),
+                label: const Text(
+                  'فحص جديد',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
       ),
     );
   }

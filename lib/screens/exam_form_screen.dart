@@ -21,11 +21,16 @@ class ExamFormScreen extends StatefulWidget {
   final int? patientId;
   final int? examId;
 
+  /// تعبئة مسبقة لفحص جديد لمريض موجود (من شاشة السجل).
+  /// ينقل الاسم/العمر/الهاتف فقط، وتبقى خانات الفحص فارغة وID يدوي فارغ.
+  final PatientModel? prefillPatient;
+
   const ExamFormScreen({
     super.key,
     this.initialExam,
     this.patientId,
     this.examId,
+    this.prefillPatient,
   });
 
   @override
@@ -56,10 +61,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   void initState() {
     super.initState();
     _registerAll();
-    _patientId = widget.patientId;
+    _patientId = widget.patientId ?? widget.prefillPatient?.id;
     _examId = widget.examId;
     if (widget.initialExam != null) {
       _loadInitial(widget.initialExam!);
+    } else if (widget.prefillPatient != null) {
+      _loadPrefill(widget.prefillPatient!);
     } else {
       _initManualValues();
     }
@@ -69,6 +76,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     for (final ctrl in _c.values) {
       ctrl.addListener(_refresh);
     }
+  }
+
+  void _loadPrefill(PatientModel p) {
+    _nameCtrl.text = p.name;
+    _ageCtrl.text = p.age;
+    _phoneCtrl.text = p.phone;
+    _initManualValues();
   }
 
   void _loadInitial(EyeExamModel e) {
