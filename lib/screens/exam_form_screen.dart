@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/data_models.dart';
 import '../data/database_helper.dart';
@@ -62,10 +61,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     if (widget.initialExam != null) {
       _loadInitial(widget.initialExam!);
     } else {
-      _initAutoValues();
+      _initManualValues();
     }
     _nameCtrl.addListener(_refresh);
     _ageCtrl.addListener(_refresh);
+    _idCtrl.addListener(_refresh);
     for (final ctrl in _c.values) {
       ctrl.addListener(_refresh);
     }
@@ -143,37 +143,25 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     }
   }
 
-  Future<int> _nextSeq() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final seq = (prefs.getInt('last_seq') ?? 0) + 1;
-      await prefs.setInt('last_seq', seq);
-      return seq;
-    } catch (_) {
-      // في حال تعذر الوصول للتفضيلات نستخدم تسلسلاً مؤقتاً غير متكرر.
-      return DateTime.now().millisecondsSinceEpoch % 1000000;
-    }
-  }
-
-  Future<void> _initAutoValues() async {
+  /// القيم الابتدائية للإيصال الجديد: التاريخ فقط.
+  /// رقم الإيصال (ID) يدوي وإجباري — لا يُولَّد تلقائياً.
+  void _initManualValues() {
     _date = DateTime.now();
     _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
-    final seq = await _nextSeq();
-    final id =
-        '${DateFormat('yyyyMMdd').format(_date)}-${seq.toString().padLeft(3, '0')}';
-    if (mounted) setState(() => _idCtrl.text = id);
+    _idCtrl.clear();
   }
 
   Future<void> _newReceipt() async {
     final hasData =
         _nameCtrl.text.trim().isNotEmpty ||
+        _idCtrl.text.trim().isNotEmpty ||
         _c.values.any((e) => e.text.trim().isNotEmpty);
     if (hasData) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('إيصال جديد؟'),
-          content: const Text('سيتم مسح بيانات الإيصال الحالي وفتح رقم جديد.'),
+          content: const Text('سيتم مسح بيانات الإيصال الحالي.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -188,12 +176,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       );
       if (ok != true) return;
     }
-    final seq = await _nextSeq();
     setState(() {
       _nameCtrl.clear();
       _ageCtrl.clear();
       _phoneCtrl.clear();
       _notesCtrl.clear();
+      _idCtrl.clear();
       for (final ctrl in _c.values) {
         ctrl.clear();
       }
@@ -202,12 +190,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       _patientId = null;
       _date = DateTime.now();
       _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
-      _idCtrl.text =
-          '${DateFormat('yyyyMMdd').format(_date)}-${seq.toString().padLeft(3, '0')}';
     });
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('إيصال جديد برقم ${_idCtrl.text}')),
+        const SnackBar(
+          content: Text('إيصال جديد — أدخل رقم الإيصال (ID) يدوياً'),
+          behavior: SnackBarBehavior.floating,
+        ),
       );
     }
   }
@@ -238,7 +227,9 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('تم نسخ قيم After إلى Best و Lens Meter — وفّرت ~20 ثانية'),
+        content: Text(
+          'تم نسخ قيم After إلى Best و Lens Meter — وفّرت ~20 ثانية',
+        ),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -380,9 +371,36 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       );
       return;
     }
+    final code = _idCtrl.text.trim();
+    if (code.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أدخل رقم الإيصال (ID) يدوياً — الحقل إجباري'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Color(0xFFB00020),
+        ),
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       final db = DatabaseHelper.instance;
+      // منع تكرار رقم الإيصال اليدوي.
+      final existing = await db.findExamByCode(code);
+      if (existing != null && existing.id != _examId) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'رقم الإيصال "$code" مستخدم مسبقاً — أدخل رقماً مختلفاً',
+              ),
+              backgroundColor: Colors.red.shade700,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+        return;
+      }
       final phone = _phoneCtrl.text.trim();
       final now = DateTime.now().toIso8601String();
 
@@ -481,10 +499,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   EyeExamModel _collect() {
     String g(String k) => _c[k]?.text.trim() ?? '';
     Map<String, String> refrOf(String sec, String eye) => {
-          'SPH': g('${sec}_${eye}_SPH'),
-          'CYL': g('${sec}_${eye}_CYL'),
-          'Axis': g('${sec}_${eye}_Axis'),
-        };
+      'SPH': g('${sec}_${eye}_SPH'),
+      'CYL': g('${sec}_${eye}_CYL'),
+      'Axis': g('${sec}_${eye}_Axis'),
+    };
     final bestOD = {
       'BcVA': g('best_OD_BcVA'),
       'SPH': g('best_OD_SPH'),
@@ -572,6 +590,16 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         const SnackBar(
           content: Text('أدخل اسم المريض أولاً قبل الطباعة'),
           behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (_idCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أدخل رقم الإيصال (ID) يدوياً — الحقل إجباري'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Color(0xFFB00020),
         ),
       );
       return;
@@ -969,11 +997,20 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
     final idField = TextField(
       controller: _idCtrl,
-      readOnly: true,
+      textInputAction: TextInputAction.next,
       style: const TextStyle(fontWeight: FontWeight.w700),
-      decoration: const InputDecoration(
-        labelText: 'ID تلقائي',
-        prefixIcon: Icon(Icons.badge_outlined),
+      decoration: InputDecoration(
+        labelText: 'ID *',
+        hintText: 'أدخل رقم الإيصال يدوياً',
+        prefixIcon: const Icon(Icons.badge_outlined),
+        errorText: _idCtrl.text.trim().isEmpty ? 'إجباري' : null,
+        suffixIcon: _idCtrl.text.isNotEmpty
+            ? IconButton(
+                tooltip: 'مسح',
+                icon: const Icon(Icons.clear_rounded, size: 18),
+                onPressed: () => setState(() => _idCtrl.clear()),
+              )
+            : null,
       ),
     );
     final dateField = TextField(
@@ -1456,10 +1493,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 child: _fieldFor(valueKey, title, accent: color),
               ),
               const SizedBox(width: 6),
-              Expanded(
-                flex: 2,
-                child: _fieldFor(axKey, 'Ax', accent: color),
-              ),
+              Expanded(flex: 2, child: _fieldFor(axKey, 'Ax', accent: color)),
             ],
           ),
         ],
