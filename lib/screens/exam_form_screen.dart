@@ -78,29 +78,27 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     _idCtrl.text = e.id;
     _dateCtrl.text = e.date;
     _notesCtrl.text = e.notes;
-    for (final entry in e.refractionBeforeOD.entries) {
-      _c['before_OD_${entry.key}']?.text = entry.value;
+    void put(String key, Map<String, String> m) {
+      for (final entry in m.entries) {
+        final ctrl = _c['${key}_${entry.key}'];
+        if (ctrl != null) ctrl.text = entry.value;
+      }
     }
-    for (final entry in e.refractionBeforeOS.entries) {
-      _c['before_OS_${entry.key}']?.text = entry.value;
-    }
-    for (final entry in e.refractionAfterOD.entries) {
-      _c['after_OD_${entry.key}']?.text = entry.value;
-    }
-    for (final entry in e.refractionAfterOS.entries) {
-      _c['after_OS_${entry.key}']?.text = entry.value;
-    }
-    for (final entry in e.lensMeterTopOD.entries) {
-      _c['top_OD_${entry.key}']?.text = entry.value;
-    }
-    for (final entry in e.lensMeterTopOS.entries) {
-      _c['top_OS_${entry.key}']?.text = entry.value;
-    }
-    for (final entry in e.lensMeterBottomOD.entries) {
-      _c['bottom_OD_${entry.key}']?.text = entry.value;
-    }
-    for (final entry in e.lensMeterBottomOS.entries) {
-      _c['bottom_OS_${entry.key}']?.text = entry.value;
+
+    put('before_OD', e.refractionBeforeOD);
+    put('before_OS', e.refractionBeforeOS);
+    put('after_OD', e.refractionAfterOD);
+    put('after_OS', e.refractionAfterOS);
+    put('kerato_OD', e.keratoOD);
+    put('kerato_OS', e.keratoOS);
+    put('best_OD', e.bestCorrOD);
+    put('best_OS', e.bestCorrOS);
+    put('lens_OD', e.autoLensOD);
+    put('lens_OS', e.autoLensOS);
+    // توافق قديم: إن كان الأرشيف يحوي top/bottom فقط، اعرضها في الجداول الجديدة.
+    if ((_c['best_OD_BcVA']?.text ?? '').isEmpty) {
+      _c['best_OD_BcVA']!.text = e.lensMeterBottomOD['CVA'] ?? '';
+      _c['best_OS_BcVA']!.text = e.lensMeterBottomOS['CVA'] ?? '';
     }
     final d = DateTime.tryParse(e.date);
     if (d != null) _date = d;
@@ -117,21 +115,30 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   void _registerAll() {
+    // Refraction Result: Before / After × OD/OS × SPH,CYL,Axis
     for (final sec in ['before', 'after']) {
       for (final eye in ['OD', 'OS']) {
-        for (final k in ['SPH', 'CYL', 'Axis', 'KAVG']) {
+        for (final k in ['SPH', 'CYL', 'Axis']) {
           _reg('${sec}_${eye}_$k');
         }
       }
     }
+    // Keratometer: OD/OS × R1,R1Ax,R2,R2Ax,CYL,CYLAx
     for (final eye in ['OD', 'OS']) {
-      for (final k in ['SPH', 'CYL', 'Axis']) {
-        _reg('top_${eye}_$k');
+      for (final k in ['R1', 'R1Ax', 'R2', 'R2Ax', 'CYL', 'CYLAx']) {
+        _reg('kerato_${eye}_$k');
       }
     }
+    // Best Correction: OD/OS × BcVA,SPH,CYL,Axis
     for (final eye in ['OD', 'OS']) {
-      for (final k in ['CVA', 'SPH', 'CYL', 'Axis']) {
-        _reg('bottom_${eye}_$k');
+      for (final k in ['BcVA', 'SPH', 'CYL', 'Axis']) {
+        _reg('best_${eye}_$k');
+      }
+    }
+    // Auto lens meter: OD/OS × SPH,CYL,Axis,ADD
+    for (final eye in ['OD', 'OS']) {
+      for (final k in ['SPH', 'CYL', 'Axis', 'ADD']) {
+        _reg('lens_${eye}_$k');
       }
     }
   }
@@ -223,17 +230,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   void _quickFill() {
     setState(() {
       for (final eye in ['OD', 'OS']) {
-        _c['top_${eye}_SPH']!.text = _c['after_${eye}_SPH']!.text;
-        _c['top_${eye}_CYL']!.text = _c['after_${eye}_CYL']!.text;
-        _c['top_${eye}_Axis']!.text = _c['after_${eye}_Axis']!.text;
-        _c['bottom_${eye}_SPH']!.text = _c['after_${eye}_SPH']!.text;
-        _c['bottom_${eye}_CYL']!.text = _c['after_${eye}_CYL']!.text;
-        _c['bottom_${eye}_Axis']!.text = _c['after_${eye}_Axis']!.text;
+        for (final k in ['SPH', 'CYL', 'Axis']) {
+          _c['best_${eye}_$k']!.text = _c['after_${eye}_$k']!.text;
+          _c['lens_${eye}_$k']!.text = _c['after_${eye}_$k']!.text;
+        }
       }
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('تم نسخ قيم After إلى Lens Meter — وفّرت ~20 ثانية'),
+        content: Text('تم نسخ قيم After إلى Best و Lens Meter — وفّرت ~20 ثانية'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -345,9 +350,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           applied++;
         }
 
-        put('SPH', vals.sph);
-        put('CYL', vals.cyl);
-        put('Axis', vals.axis);
+        if (prefix == 'kerato') {
+          // جهاز القرنية لا يعطي SPH؛ نملأ الأسطوانة ومحورها فقط.
+          put('CYL', vals.cyl);
+          put('CYLAx', vals.axis);
+        } else {
+          put('SPH', vals.sph);
+          put('CYL', vals.cyl);
+          put('Axis', vals.axis);
+        }
       }
 
       fill('OD', result.values.od);
@@ -408,8 +419,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         'beforeOS': exam.refractionBeforeOS,
         'afterOD': exam.refractionAfterOD,
         'afterOS': exam.refractionAfterOS,
+        'keratoOD': exam.keratoOD,
+        'keratoOS': exam.keratoOS,
+        'bestOD': exam.bestCorrOD,
+        'bestOS': exam.bestCorrOS,
       };
       final lens = {
+        'autoOD': exam.autoLensOD,
+        'autoOS': exam.autoLensOS,
+        // مرايا توافقية للسجلات القديمة (top/bottom)
         'topOD': exam.lensMeterTopOD,
         'topOS': exam.lensMeterTopOS,
         'bottomOD': exam.lensMeterBottomOD,
@@ -462,6 +480,35 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
 
   EyeExamModel _collect() {
     String g(String k) => _c[k]?.text.trim() ?? '';
+    Map<String, String> refrOf(String sec, String eye) => {
+          'SPH': g('${sec}_${eye}_SPH'),
+          'CYL': g('${sec}_${eye}_CYL'),
+          'Axis': g('${sec}_${eye}_Axis'),
+        };
+    final bestOD = {
+      'BcVA': g('best_OD_BcVA'),
+      'SPH': g('best_OD_SPH'),
+      'CYL': g('best_OD_CYL'),
+      'Axis': g('best_OD_Axis'),
+    };
+    final bestOS = {
+      'BcVA': g('best_OS_BcVA'),
+      'SPH': g('best_OS_SPH'),
+      'CYL': g('best_OS_CYL'),
+      'Axis': g('best_OS_Axis'),
+    };
+    final autoOD = {
+      'SPH': g('lens_OD_SPH'),
+      'CYL': g('lens_OD_CYL'),
+      'Axis': g('lens_OD_Axis'),
+      'ADD': g('lens_OD_ADD'),
+    };
+    final autoOS = {
+      'SPH': g('lens_OS_SPH'),
+      'CYL': g('lens_OS_CYL'),
+      'Axis': g('lens_OS_Axis'),
+      'ADD': g('lens_OS_ADD'),
+    };
     return EyeExamModel(
       patientName: _nameCtrl.text.trim(),
       age: _ageCtrl.text.trim(),
@@ -469,51 +516,52 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       id: _idCtrl.text.trim(),
       date: _dateCtrl.text.trim(),
       notes: _notesCtrl.text.trim(),
-      refractionBeforeOD: {
-        'SPH': g('before_OD_SPH'),
-        'CYL': g('before_OD_CYL'),
-        'Axis': g('before_OD_Axis'),
-        'KAVG': g('before_OD_KAVG'),
+      refractionBeforeOD: refrOf('before', 'OD'),
+      refractionBeforeOS: refrOf('before', 'OS'),
+      refractionAfterOD: refrOf('after', 'OD'),
+      refractionAfterOS: refrOf('after', 'OS'),
+      keratoOD: {
+        'R1': g('kerato_OD_R1'),
+        'R1Ax': g('kerato_OD_R1Ax'),
+        'R2': g('kerato_OD_R2'),
+        'R2Ax': g('kerato_OD_R2Ax'),
+        'CYL': g('kerato_OD_CYL'),
+        'CYLAx': g('kerato_OD_CYLAx'),
       },
-      refractionBeforeOS: {
-        'SPH': g('before_OS_SPH'),
-        'CYL': g('before_OS_CYL'),
-        'Axis': g('before_OS_Axis'),
-        'KAVG': g('before_OS_KAVG'),
+      keratoOS: {
+        'R1': g('kerato_OS_R1'),
+        'R1Ax': g('kerato_OS_R1Ax'),
+        'R2': g('kerato_OS_R2'),
+        'R2Ax': g('kerato_OS_R2Ax'),
+        'CYL': g('kerato_OS_CYL'),
+        'CYLAx': g('kerato_OS_CYLAx'),
       },
-      refractionAfterOD: {
-        'SPH': g('after_OD_SPH'),
-        'CYL': g('after_OD_CYL'),
-        'Axis': g('after_OD_Axis'),
-        'KAVG': g('after_OD_KAVG'),
-      },
-      refractionAfterOS: {
-        'SPH': g('after_OS_SPH'),
-        'CYL': g('after_OS_CYL'),
-        'Axis': g('after_OS_Axis'),
-        'KAVG': g('after_OS_KAVG'),
-      },
+      bestCorrOD: bestOD,
+      bestCorrOS: bestOS,
+      autoLensOD: autoOD,
+      autoLensOS: autoOS,
+      // مرايا توافقية للأرشيف القديم
       lensMeterTopOD: {
-        'SPH': g('top_OD_SPH'),
-        'CYL': g('top_OD_CYL'),
-        'Axis': g('top_OD_Axis'),
+        'SPH': autoOD['SPH']!,
+        'CYL': autoOD['CYL']!,
+        'Axis': autoOD['Axis']!,
       },
       lensMeterTopOS: {
-        'SPH': g('top_OS_SPH'),
-        'CYL': g('top_OS_CYL'),
-        'Axis': g('top_OS_Axis'),
+        'SPH': autoOS['SPH']!,
+        'CYL': autoOS['CYL']!,
+        'Axis': autoOS['Axis']!,
       },
       lensMeterBottomOD: {
-        'CVA': g('bottom_OD_CVA'),
-        'SPH': g('bottom_OD_SPH'),
-        'CYL': g('bottom_OD_CYL'),
-        'Axis': g('bottom_OD_Axis'),
+        'CVA': bestOD['BcVA']!,
+        'SPH': bestOD['SPH']!,
+        'CYL': bestOD['CYL']!,
+        'Axis': bestOD['Axis']!,
       },
       lensMeterBottomOS: {
-        'CVA': g('bottom_OS_CVA'),
-        'SPH': g('bottom_OS_SPH'),
-        'CYL': g('bottom_OS_CYL'),
-        'Axis': g('bottom_OS_Axis'),
+        'CVA': bestOS['BcVA']!,
+        'SPH': bestOS['SPH']!,
+        'CYL': bestOS['CYL']!,
+        'Axis': bestOS['Axis']!,
       },
     );
   }
@@ -589,7 +637,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             children: [
               Text('فحص النظر'),
               Text(
-                'إدخال سريع — إيصال ثلاثي A4',
+                'إدخال سريع — تقرير نصف A5 (4 جداول)',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w400,
@@ -638,77 +686,53 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                             const SizedBox(height: 12),
                             _infoBanner(),
                             const SizedBox(height: 12),
-                            // Before / After جنباً إلى جنب على الشاشات العريضة
+                            // الصف العلوي: Refraction Result + Keratometer (مطابق لشبكة PDF)
                             LayoutBuilder(
                               builder: (ctx, cons) {
                                 final wide = cons.maxWidth > 700;
-                                final before = _refractionCard(
-                                  title: 'Auto Refraction',
-                                  subtitle: 'Before — القياس الأولي',
-                                  icon: Icons.visibility_outlined,
-                                  tint: AppTheme.primary,
-                                  prefix: 'before',
-                                );
-                                final after = _refractionCard(
-                                  title: 'Auto Refraction',
-                                  subtitle: 'After — القياس النهائي',
-                                  icon: Icons.verified_outlined,
-                                  tint: AppTheme.teal,
-                                  prefix: 'after',
-                                  extra: _copyButton(),
-                                );
+                                final refraction = _refractionResultCard();
+                                final kerato = _keratoCard();
                                 if (!wide) {
                                   return Column(
                                     children: [
-                                      before,
+                                      refraction,
                                       const SizedBox(height: 12),
-                                      after,
+                                      kerato,
                                     ],
                                   );
                                 }
                                 return Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(child: before),
+                                    Expanded(child: refraction),
                                     const SizedBox(width: 12),
-                                    Expanded(child: after),
+                                    Expanded(child: kerato),
                                   ],
                                 );
                               },
                             ),
                             const SizedBox(height: 12),
+                            // الصف السفلي: Best Correction + Auto Lens Meter
                             LayoutBuilder(
                               builder: (ctx, cons) {
                                 final wide = cons.maxWidth > 700;
-                                final top = _lensCard(
-                                  title: 'Auto Lens Meter',
-                                  subtitle: 'العلوي — النظارة الحالية',
-                                  icon: Icons.remove_red_eye_outlined,
-                                  prefix: 'top',
-                                  fields: const ['SPH', 'CYL', 'Axis'],
-                                );
-                                final bottom = _lensCard(
-                                  title: 'Auto Lens Meter',
-                                  subtitle: 'السفلي — مع حدة النظر CVA',
-                                  icon: Icons.auto_awesome_mosaic_outlined,
-                                  prefix: 'bottom',
-                                  fields: const ['CVA', 'SPH', 'CYL', 'Axis'],
-                                );
+                                final best = _bestCard();
+                                final lens = _autoLensCard();
                                 if (!wide) {
                                   return Column(
                                     children: [
-                                      top,
+                                      best,
                                       const SizedBox(height: 12),
-                                      bottom,
+                                      lens,
                                     ],
                                   );
                                 }
                                 return Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(child: top),
+                                    Expanded(child: best),
                                     const SizedBox(width: 12),
-                                    Expanded(child: bottom),
+                                    Expanded(child: lens),
                                   ],
                                 );
                               },
@@ -1056,7 +1080,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'إدخال خلال 30 ثانية: استخدم ±0.25 بجانب SPH/CYL، والانتقال تلقائي بين الخانات.',
+              'أربع جداول مطابقة للتقرير: Refraction و Keratom و Best و Lens — استخدم ±0.25 والانتقال تلقائي.',
               style: TextStyle(fontSize: compact ? 11 : 12.5, height: 1.5),
             ),
           ),
@@ -1126,32 +1150,16 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
   }
 
-  Widget _refractionCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color tint,
+  // ── البطاقات الأربع المطابقة لجداول PDF (شبكة 2×2) ──
+
+  List<Widget> _cardActions({
     required String prefix,
-    Widget? extra,
+    required String title,
+    required List<String> allKeys,
+    bool allowOcr = true,
   }) {
-    final odKeys = [
-      '${prefix}_OD_SPH',
-      '${prefix}_OD_CYL',
-      '${prefix}_OD_Axis',
-      '${prefix}_OD_KAVG',
-    ];
-    final osKeys = [
-      '${prefix}_OS_SPH',
-      '${prefix}_OS_CYL',
-      '${prefix}_OS_Axis',
-      '${prefix}_OS_KAVG',
-    ];
-    return _sectionCard(
-      icon: icon,
-      tint: tint,
-      title: title,
-      subtitle: subtitle,
-      actions: [
+    return [
+      if (allowOcr)
         IconButton(
           visualDensity: VisualDensity.compact,
           tooltip: OcrService.isPlatformSupported
@@ -1159,7 +1167,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
               : 'المسح غير متاح على هذا الجهاز',
           onPressed: !OcrService.isPlatformSupported || _scanningSection != null
               ? null
-              : () => _scanSection(prefix, '$title $subtitle'),
+              : () => _scanSection(prefix, title),
           icon: _scanningSection == prefix
               ? const SizedBox(
                   width: 18,
@@ -1168,98 +1176,166 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 )
               : const Icon(Icons.document_scanner_outlined, size: 20),
         ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'تبديل OD ⇄ OS',
-          onPressed: () => _swapEyes(odKeys, osKeys),
-          icon: const Icon(Icons.swap_horiz_rounded, size: 20),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'مسح القسم',
-          onPressed: () => _clearKeys([...odKeys, ...osKeys]),
-          icon: const Icon(Icons.delete_sweep_outlined, size: 20),
-        ),
-      ],
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: 'تبديل OD ⇄ OS',
+        onPressed: () {
+          final mid = allKeys.length ~/ 2;
+          _swapEyes(allKeys.sublist(0, mid), allKeys.sublist(mid));
+        },
+        icon: const Icon(Icons.swap_horiz_rounded, size: 20),
+      ),
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: 'مسح القسم',
+        onPressed: () => _clearKeys(allKeys),
+        icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+      ),
+    ];
+  }
+
+  /// Table 1 — Refraction Result: قسما Before و After داخل بطاقة واحدة.
+  Widget _refractionResultCard() {
+    const fields = ['SPH', 'CYL', 'Axis'];
+    final beforeOD = [for (final f in fields) 'before_OD_$f'];
+    final beforeOS = [for (final f in fields) 'before_OS_$f'];
+    final afterOD = [for (final f in fields) 'after_OD_$f'];
+    final afterOS = [for (final f in fields) 'after_OS_$f'];
+    final allKeys = [...beforeOD, ...beforeOS, ...afterOD, ...afterOS];
+    return _sectionCard(
+      icon: Icons.visibility_outlined,
+      tint: AppTheme.primary,
+      title: 'Refraction Result',
+      subtitle: 'Before (أولي) + After (نهائي) — OD / OS',
+      actions: _cardActions(
+        prefix: 'before',
+        title: 'Refraction Result',
+        allKeys: allKeys,
+      ),
       children: [
+        _subHeader('Before — القياس الأولي', AppTheme.primary),
+        const SizedBox(height: 8),
         _eyeBlock(
           eye: 'OD',
           arabic: 'اليمنى',
           color: AppTheme.odColor,
-          sphKey: '${prefix}_OD_SPH',
-          cylKey: '${prefix}_OD_CYL',
-          axisKey: '${prefix}_OD_Axis',
-          keys: odKeys,
-          labels: const ['SPH', 'CYL', 'Axis', 'KAVG'],
+          sphKey: 'before_OD_SPH',
+          cylKey: 'before_OD_CYL',
+          axisKey: 'before_OD_Axis',
+          keys: beforeOD,
+          labels: fields,
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 8),
         _eyeBlock(
           eye: 'OS',
           arabic: 'اليسرى',
           color: AppTheme.osColor,
-          sphKey: '${prefix}_OS_SPH',
-          cylKey: '${prefix}_OS_CYL',
-          axisKey: '${prefix}_OS_Axis',
-          keys: osKeys,
-          labels: const ['SPH', 'CYL', 'Axis', 'KAVG'],
+          sphKey: 'before_OS_SPH',
+          cylKey: 'before_OS_CYL',
+          axisKey: 'before_OS_Axis',
+          keys: beforeOS,
+          labels: fields,
         ),
-        if (extra != null) ...[const SizedBox(height: 10), extra],
+        const SizedBox(height: 10),
+        _subHeader('After — القياس النهائي', AppTheme.teal),
+        const SizedBox(height: 8),
+        _eyeBlock(
+          eye: 'OD',
+          arabic: 'اليمنى',
+          color: AppTheme.odColor,
+          sphKey: 'after_OD_SPH',
+          cylKey: 'after_OD_CYL',
+          axisKey: 'after_OD_Axis',
+          keys: afterOD,
+          labels: fields,
+        ),
+        const SizedBox(height: 8),
+        _eyeBlock(
+          eye: 'OS',
+          arabic: 'اليسرى',
+          color: AppTheme.osColor,
+          sphKey: 'after_OS_SPH',
+          cylKey: 'after_OS_CYL',
+          axisKey: 'after_OS_Axis',
+          keys: afterOS,
+          labels: fields,
+        ),
+        const SizedBox(height: 10),
+        _copyButton(),
       ],
     );
   }
 
-  Widget _lensCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required String prefix,
-    required List<String> fields,
-  }) {
-    final odKeys = [for (final fl in fields) '${prefix}_OD_$fl'];
-    final osKeys = [for (final fl in fields) '${prefix}_OS_$fl'];
+  /// Table 2 — Keratometer: R1/R2/CyL مع المحور لكل عين.
+  Widget _keratoCard() {
+    final odKeys = [
+      'kerato_OD_R1',
+      'kerato_OD_R1Ax',
+      'kerato_OD_R2',
+      'kerato_OD_R2Ax',
+      'kerato_OD_CYL',
+      'kerato_OD_CYLAx',
+    ];
+    final osKeys = [
+      'kerato_OS_R1',
+      'kerato_OS_R1Ax',
+      'kerato_OS_R2',
+      'kerato_OS_R2Ax',
+      'kerato_OS_CYL',
+      'kerato_OS_CYLAx',
+    ];
     return _sectionCard(
-      icon: icon,
-      tint: AppTheme.primary,
-      title: title,
-      subtitle: subtitle,
-      actions: [
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: OcrService.isPlatformSupported
-              ? 'مسح بالقراءة الضوئية'
-              : 'المسح غير متاح على هذا الجهاز',
-          onPressed: !OcrService.isPlatformSupported || _scanningSection != null
-              ? null
-              : () => _scanSection(prefix, '$title $subtitle'),
-          icon: _scanningSection == prefix
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.document_scanner_outlined, size: 20),
+      icon: Icons.blur_circular_outlined,
+      tint: AppTheme.teal,
+      title: 'Keratom Result',
+      subtitle: 'R1 / R2 / CyL مع Ax — OD / OS',
+      actions: _cardActions(
+        prefix: 'kerato',
+        title: 'Keratom Result',
+        allKeys: [...odKeys, ...osKeys],
+        allowOcr: false,
+      ),
+      children: [
+        _keratoEyeBlock(
+          eye: 'OD',
+          arabic: 'اليمنى',
+          color: AppTheme.odColor,
+          keys: odKeys,
         ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'تبديل OD ⇄ OS',
-          onPressed: () => _swapEyes(odKeys, osKeys),
-          icon: const Icon(Icons.swap_horiz_rounded, size: 20),
-        ),
-        IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'مسح القسم',
-          onPressed: () => _clearKeys([...odKeys, ...osKeys]),
-          icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+        const SizedBox(height: 10),
+        _keratoEyeBlock(
+          eye: 'OS',
+          arabic: 'اليسرى',
+          color: AppTheme.osColor,
+          keys: osKeys,
         ),
       ],
+    );
+  }
+
+  /// Table 3 — Best Correction: BcVA + SPH/CYL/Axis.
+  Widget _bestCard() {
+    const fields = ['BcVA', 'SPH', 'CYL', 'Axis'];
+    final odKeys = [for (final f in fields) 'best_OD_$f'];
+    final osKeys = [for (final f in fields) 'best_OS_$f'];
+    return _sectionCard(
+      icon: Icons.verified_outlined,
+      tint: Colors.green.shade700,
+      title: 'Best Correction',
+      subtitle: 'أفضل تصحيح — BcVA + العدسة',
+      actions: _cardActions(
+        prefix: 'best',
+        title: 'Best Correction',
+        allKeys: [...odKeys, ...osKeys],
+      ),
       children: [
         _eyeBlock(
           eye: 'OD',
           arabic: 'اليمنى',
           color: AppTheme.odColor,
-          sphKey: '${prefix}_OD_SPH',
-          cylKey: '${prefix}_OD_CYL',
-          axisKey: '${prefix}_OD_Axis',
+          sphKey: 'best_OD_SPH',
+          cylKey: 'best_OD_CYL',
+          axisKey: 'best_OD_Axis',
           keys: odKeys,
           labels: fields,
         ),
@@ -1268,13 +1344,185 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           eye: 'OS',
           arabic: 'اليسرى',
           color: AppTheme.osColor,
-          sphKey: '${prefix}_OS_SPH',
-          cylKey: '${prefix}_OS_CYL',
-          axisKey: '${prefix}_OS_Axis',
+          sphKey: 'best_OS_SPH',
+          cylKey: 'best_OS_CYL',
+          axisKey: 'best_OS_Axis',
           keys: osKeys,
           labels: fields,
         ),
       ],
+    );
+  }
+
+  /// Table 4 — Auto lens meter: SPH/CYL/Axis/ADD.
+  Widget _autoLensCard() {
+    const fields = ['SPH', 'CYL', 'Axis', 'ADD'];
+    final odKeys = [for (final f in fields) 'lens_OD_$f'];
+    final osKeys = [for (final f in fields) 'lens_OS_$f'];
+    return _sectionCard(
+      icon: Icons.remove_red_eye_outlined,
+      tint: AppTheme.primary,
+      title: 'Auto lens meter',
+      subtitle: 'عدسة النظارة — مع ADD',
+      actions: _cardActions(
+        prefix: 'lens',
+        title: 'Auto lens meter',
+        allKeys: [...odKeys, ...osKeys],
+      ),
+      children: [
+        _eyeBlock(
+          eye: 'OD',
+          arabic: 'اليمنى',
+          color: AppTheme.odColor,
+          sphKey: 'lens_OD_SPH',
+          cylKey: 'lens_OD_CYL',
+          axisKey: 'lens_OD_Axis',
+          keys: odKeys,
+          labels: fields,
+        ),
+        const SizedBox(height: 10),
+        _eyeBlock(
+          eye: 'OS',
+          arabic: 'اليسرى',
+          color: AppTheme.osColor,
+          sphKey: 'lens_OS_SPH',
+          cylKey: 'lens_OS_CYL',
+          axisKey: 'lens_OS_Axis',
+          keys: osKeys,
+          labels: fields,
+        ),
+      ],
+    );
+  }
+
+  Widget _subHeader(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 14,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// بلوك عين القرنية: 3 صفوف مزدوجة (القيمة + المحور).
+  Widget _keratoEyeBlock({
+    required String eye,
+    required String arabic,
+    required Color color,
+    required List<String> keys,
+  }) {
+    final done = _eyeDone(keys);
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    final eyePrefix = keys.first.split('_').take(2).join('_'); // kerato_OD
+    Widget pair(String valueKey, String axKey, String title) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: compact ? 10 : 11,
+              fontWeight: FontWeight.w800,
+              color: Colors.grey.shade700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: _fieldFor(valueKey, title, accent: color),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 2,
+                child: _fieldFor(axKey, 'Ax', accent: color),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      padding: EdgeInsets.all(compact ? 8 : 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 8 : 10,
+                  vertical: compact ? 4 : 5,
+                ),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  '$eye • $arabic',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: compact ? 10.5 : 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Icon(
+                done
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: compact ? 16 : 18,
+                color: done ? Colors.green : Colors.grey.shade400,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                done ? 'مكتملة' : '…',
+                style: TextStyle(
+                  fontSize: compact ? 10 : 11,
+                  color: done ? Colors.green.shade700 : Colors.grey.shade500,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          pair('${eyePrefix}_R1', '${eyePrefix}_R1Ax', 'R1'),
+          const SizedBox(height: 8),
+          pair('${eyePrefix}_R2', '${eyePrefix}_R2Ax', 'R2'),
+          const SizedBox(height: 8),
+          pair('${eyePrefix}_CYL', '${eyePrefix}_CYLAx', 'CyL'),
+        ],
+      ),
     );
   }
 
@@ -1466,8 +1714,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         icon: const Icon(Icons.copy_all_rounded, size: 20),
         label: Text(
           compact
-              ? 'نسخ After ← Lens Meter'
-              : 'نسخ After ← إلى Lens Meter  (زر واحد)',
+              ? 'نسخ After ← Best + Lens'
+              : 'نسخ After ← إلى Best و Lens Meter (زر واحد)',
         ),
         style: FilledButton.styleFrom(
           minimumSize: Size(48, compact ? 44 : 48),
@@ -1481,16 +1729,20 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   Widget _fieldFor(String key, String label, {required Color accent}) {
-    final isDiopter = label == 'SPH' || label == 'CYL';
-    final isAxis = label == 'Axis';
-    final isKavg = label == 'KAVG';
-    final isCva = label == 'CVA';
+    final isDiopter =
+        label == 'SPH' || label == 'CYL' || label == 'ADD' || label == 'CyL';
+    final isAxis = label == 'Axis' || label == 'Ax';
+    final isR = label == 'R1' || label == 'R2';
+    final isRAx = label == 'R1Ax' || label == 'R2Ax' || label == 'CYLAx';
+    final isBcva = label == 'BcVA';
     return QuickOpticsField(
       label: label,
-      hint: isAxis
+      hint: (isAxis || isRAx)
           ? '180'
-          : isCva
+          : isBcva
           ? '6/6'
+          : isR
+          ? '7.80'
           : '0.00',
       controller: _c[key]!,
       focusNode: _f[key],
@@ -1498,17 +1750,17 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       accent: accent,
       step: isDiopter
           ? 0.25
-          : isAxis
+          : (isAxis || isRAx)
           ? 1.0
           : 0.1,
       signed: isDiopter,
-      showStepper: !isCva,
+      showStepper: !isBcva,
       fillWidth: true,
-      autoAdvanceLength: isAxis
+      autoAdvanceLength: (isAxis || isRAx)
           ? 3
-          : isCva
+          : isBcva
           ? 3
-          : isKavg
+          : isR
           ? 4
           : 5,
       onChangedExternal: (_) {
@@ -1558,7 +1810,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                       )
                     : const Icon(Icons.print_rounded, size: 20),
                 label: Text(
-                  compact ? 'طباعة (3 نسخ)' : 'معاينة وطباعة • 3 نسخ',
+                  compact ? 'طباعة (نصف A5)' : 'معاينة وطباعة • نصف A5',
                 ),
                 style: FilledButton.styleFrom(
                   minimumSize: Size(48, compact ? 46 : 52),

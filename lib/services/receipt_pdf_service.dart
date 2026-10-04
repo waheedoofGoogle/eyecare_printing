@@ -5,13 +5,23 @@ import 'package:printing/printing.dart';
 
 import '../models/eye_exam_model.dart';
 
-/// خطوط الطباعة: Cairo أساسي (كما كان) + NotoSansArabic لاسم المريض فقط.
+/// خطوط الطباعة: Cairo أساسي + NotoSansArabic لاسم المريض فقط.
 typedef _Fonts = ({pw.Font cairo, pw.Font noto});
 
-/// خدمة توليد صفحة A4 تحوي 3 إيصالات متطابقة مع فواصل قص منقطة.
+/// خدمة توليد تقرير فحص بصريات على نصف ورقة A5 (148مم × 105مم).
+///
+/// التخطيط (شبكة 2×2):
+///  - أعلى يمين: اسم المريض / أعلى يسار: العمر
+///  - أعلى يسار: Refraction Result | أعلى يمين: Keratom Result
+///  - أسفل يسار: Best Correction | أسفل يمين: Auto lens meter
+///  - خط فاصل رفيع أسفل المحتوى.
 class ReceiptPdfService {
-  static const _blue = PdfColors.blue900;
+  static const _black = PdfColors.black;
   static const _headerGrey = PdfColors.grey200;
+
+  /// قياس نصف A5: العرض 148مم والارتفاع 105مم (نصف ارتفاع A5).
+  static PdfPageFormat get halfA5 =>
+      PdfPageFormat(148 * PdfPageFormat.mm, 105 * PdfPageFormat.mm);
 
   static Future<_Fonts> _loadFonts() async {
     final cairo = pw.Font.ttf(await rootBundle.load('assets/fonts/Cairo.ttf'));
@@ -35,250 +45,277 @@ class ReceiptPdfService {
 
   static String _v(Map<String, String> m, String k) => (m[k] ?? '').trim();
 
-  /// المعاينة / الطباعة — تُستدعى من الواجهة.
+  /// المعاينة / الطباعة — تُستدعى من الواجهة. صفحة واحدة بنصف A5.
   static Future<void> printReceiptPage(EyeExamModel exam) async {
+    final bytes = await buildPdfBytes(exam);
+    await Printing.layoutPdf(
+      onLayout: (PdfPageFormat format) async => bytes,
+    );
+  }
+
+  /// بايتات الـ PDF (قابلة للاختبار بدون طباعة فعلية).
+  static Future<Uint8List> buildPdfBytes(EyeExamModel exam) async {
     final fonts = await _loadFonts();
     final pdf = pw.Document();
 
     pdf.addPage(
       pw.Page(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        build: (pw.Context context) {
-          return pw.Column(
-            children: [
-              pw.Expanded(child: _buildSingleReceipt(exam, fonts)),
-              _dashedDivider(fonts),
-              pw.Expanded(child: _buildSingleReceipt(exam, fonts)),
-              _dashedDivider(fonts),
-              pw.Expanded(child: _buildSingleReceipt(exam, fonts)),
-            ],
-          );
-        },
+        pageFormat: halfA5,
+        margin: const pw.EdgeInsets.all(10),
+        build: (pw.Context context) => _buildHalfA5Report(exam, fonts),
       ),
     );
 
-    await Printing.layoutPdf(
-      onLayout: (PdfPageFormat format) async => pdf.save(),
-    );
+    return pdf.save();
   }
 
-  /// فاصل قص منقط مع مقص.
-  static pw.Widget _dashedDivider(_Fonts fonts) {
-    return pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 3),
-      child: pw.Row(
-        children: [
-          pw.Text('✂', style: _style(fonts, fontSize: 8)),
-          pw.SizedBox(width: 4),
-          pw.Expanded(child: _dashedLine()),
-        ],
-      ),
-    );
-  }
-
-  static pw.Widget _dashedLine() {
-    // خط منقط مرسوم يدوياً — متوافق مع كل إصدارات حزمة pdf.
-    return pw.LayoutBuilder(
-      builder: (context, constraints) {
-        const dashWidth = 5.0;
-        const gapWidth = 3.0;
-        final total = constraints?.maxWidth ?? 500.0;
-        final count = (total / (dashWidth + gapWidth)).floor();
-        return pw.Row(
-          children: List.generate(count, (_) {
-            return pw.Container(
-              width: dashWidth,
-              height: 0.8,
-              margin: const pw.EdgeInsets.only(right: gapWidth),
-              color: PdfColors.grey600,
-            );
-          }),
-        );
-      },
-    );
-  }
-
-  /// الإيصال الواحد — مطابق للنموذج المرفق (RTL).
-  static pw.Widget _buildSingleReceipt(EyeExamModel data, _Fonts fonts) {
-    final base = _style(fonts, fontSize: 8);
-    final titleStyle = _style(fonts, fontSize: 8.5, bold: true);
-    // اسم المريض فقط بخط NotoSansArabic.
-    final nameStyle = pw.TextStyle(font: fonts.noto, fontSize: 8);
-
+  /// التقرير الكامل على نصف A5.
+  /// ملاحظة 1: ممنوع استخدام pw.Expanded عمودياً هنا — الارتفاع المتاح
+  /// لصفحة الـ PDF محدود لكنه يُمرَّر أحياناً غير محدود لعمود الصفحة،
+  /// فيرمي "Flex children have non-zero flex but incoming height
+  /// constraints are unbounded". لذلك التوسّع أفقي فقط داخل pw.Row.
+  /// ملاحظة 2: مقاسات مضغوطة عمداً — ارتفاع المحتوى المتاح 105مم ناقص
+  /// الهوامش (~278pt)، وأي تجاوز يجعل عمود pdf يتخلى عن الصف السفلي
+  /// كلياً بدل قصّه جزئياً.
+  static pw.Widget _buildHalfA5Report(EyeExamModel data, _Fonts fonts) {
     return pw.Directionality(
-      textDirection: pw.TextDirection.rtl,
-      child: pw.Container(
-        padding: const pw.EdgeInsets.all(4),
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            // ── سطر أسماء الأقسام ──
-            pw.Row(
-              children: [
-                pw.Expanded(
-                  flex: 5,
-                  child: pw.Text(
-                    'Auto Refraction',
-                    textAlign: pw.TextAlign.center,
-                    style: titleStyle,
-                  ),
-                ),
-                pw.SizedBox(width: 8),
-                pw.Expanded(
-                  flex: 4,
-                  child: pw.Text(
-                    'Auto Lens Meter',
-                    textAlign: pw.TextAlign.center,
-                    style: titleStyle,
-                  ),
-                ),
-              ],
-            ),
-            pw.SizedBox(height: 2),
-
-            // ── سطر المريض ──
-            pw.Row(
-              children: [
-                pw.Expanded(
-                  child: pw.Text(
-                    'اسم المريض : ${data.patientName}',
-                    style: nameStyle,
-                  ),
-                ),
-                pw.Text('العمر : ${data.age}', style: base),
-              ],
-            ),
-            pw.SizedBox(height: 3),
-
-            // ── الجدولان جنباً إلى جنب ──
-            pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Expanded(flex: 5, child: _refractionBox(data, fonts)),
-                pw.SizedBox(width: 6),
-                pw.Expanded(flex: 4, child: _lensMeterBox(data, fonts)),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ══════════ صندوق Auto Refraction ══════════
-  static pw.Widget _refractionBox(EyeExamModel d, _Fonts fonts) {
-    return pw.Container(
-      decoration: pw.BoxDecoration(
-        border: pw.Border.all(color: _blue, width: 1),
-        borderRadius: pw.BorderRadius.circular(5),
-      ),
-      padding: const pw.EdgeInsets.all(3),
+      textDirection: pw.TextDirection.ltr,
       child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          _idDateRow(d, fonts),
-          pw.SizedBox(height: 2),
-          _styledTable(
-            fonts: fonts,
-            headers: const ['', '', 'SPH', 'CYL', 'Axis', 'KAVG'],
-            rows: [
-              [
-                'Before',
-                'OD',
-                _v(d.refractionBeforeOD, 'SPH'),
-                _v(d.refractionBeforeOD, 'CYL'),
-                _v(d.refractionBeforeOD, 'Axis'),
-                _v(d.refractionBeforeOD, 'KAVG'),
-              ],
-              [
-                '',
-                'OS',
-                _v(d.refractionBeforeOS, 'SPH'),
-                _v(d.refractionBeforeOS, 'CYL'),
-                _v(d.refractionBeforeOS, 'Axis'),
-                _v(d.refractionBeforeOS, 'KAVG'),
-              ],
-              [
-                'After',
-                'OD',
-                _v(d.refractionAfterOD, 'SPH'),
-                _v(d.refractionAfterOD, 'CYL'),
-                _v(d.refractionAfterOD, 'Axis'),
-                _v(d.refractionAfterOD, 'KAVG'),
-              ],
-              [
-                '',
-                'OS',
-                _v(d.refractionAfterOS, 'SPH'),
-                _v(d.refractionAfterOS, 'CYL'),
-                _v(d.refractionAfterOS, 'Axis'),
-                _v(d.refractionAfterOS, 'KAVG'),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+          // ── الترويسة: اسم المريض (يمين) + العمر (يسار) ──
+          _patientHeader(data, fonts),
+          pw.SizedBox(height: 3),
 
-  // ══════════ صندوق Auto Lens Meter ══════════
-  static pw.Widget _lensMeterBox(EyeExamModel d, _Fonts fonts) {
-    return pw.Container(
-      decoration: pw.BoxDecoration(
-        border: pw.Border.all(color: _blue, width: 1),
-        borderRadius: pw.BorderRadius.circular(5),
-      ),
-      padding: const pw.EdgeInsets.all(3),
-      child: pw.Column(
-        children: [
-          _idDateRow(d, fonts),
-          pw.SizedBox(height: 2),
-          _styledTable(
-            fonts: fonts,
-            headers: const ['', 'SPH', 'CYL', 'Axis'],
-            rows: [
-              [
-                'OD',
-                _v(d.lensMeterTopOD, 'SPH'),
-                _v(d.lensMeterTopOD, 'CYL'),
-                _v(d.lensMeterTopOD, 'Axis'),
-              ],
-              [
-                'OS',
-                _v(d.lensMeterTopOS, 'SPH'),
-                _v(d.lensMeterTopOS, 'CYL'),
-                _v(d.lensMeterTopOS, 'Axis'),
-              ],
+          // ── الصف العلوي: Refraction (يسار) + Keratom (يمين) ──
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(child: _refractionTable(data, fonts)),
+              pw.SizedBox(width: 5),
+              pw.Expanded(child: _keratomTable(data, fonts)),
             ],
           ),
           pw.SizedBox(height: 3),
-          _styledTable(
-            fonts: fonts,
-            headers: const ['', 'CVA', 'SPH', 'CYL', 'Axis'],
-            rows: [
-              [
-                'OD',
-                _v(d.lensMeterBottomOD, 'CVA'),
-                _v(d.lensMeterBottomOD, 'SPH'),
-                _v(d.lensMeterBottomOD, 'CYL'),
-                _v(d.lensMeterBottomOD, 'Axis'),
-              ],
-              [
-                'OS',
-                _v(d.lensMeterBottomOS, 'CVA'),
-                _v(d.lensMeterBottomOS, 'SPH'),
-                _v(d.lensMeterBottomOS, 'CYL'),
-                _v(d.lensMeterBottomOS, 'Axis'),
-              ],
+
+          // ── الصف السفلي: Best (يسار) + Auto lens (يمين) ──
+          pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Expanded(child: _bestCorrectionTable(data, fonts)),
+              pw.SizedBox(width: 5),
+              pw.Expanded(child: _autoLensTable(data, fonts)),
             ],
           ),
+
+          // ── فاصل سفلي رفيع ──
+          pw.SizedBox(height: 2),
+          pw.Divider(thickness: 0.8, color: _black),
         ],
       ),
+    );
+  }
+
+  // ══════════ الترويسة ══════════
+  static pw.Widget _patientHeader(EyeExamModel d, _Fonts fonts) {
+    final nameStyle = pw.TextStyle(font: fonts.noto, fontSize: 8);
+    final ageStyle = _style(fonts, fontSize: 7.5);
+    return pw.Directionality(
+      textDirection: pw.TextDirection.rtl,
+      child: pw.Row(
+        children: [
+          // يمين الصفحة (أول عنصر في RTL): اسم المريض
+          pw.Expanded(
+            child: pw.Text(
+              'اسم المريض : ${d.patientName}',
+              style: nameStyle,
+            ),
+          ),
+          // يسار/وسط الصفحة: العمر
+          pw.Text('العمر : ${d.age}', style: ageStyle),
+        ],
+      ),
+    );
+  }
+
+  // ══════════ Table 1: Refraction Result (أعلى يسار) ══════════
+  static pw.Widget _refractionTable(EyeExamModel d, _Fonts fonts) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        _tableTitle('Refraction Result', fonts),
+        pw.SizedBox(height: 2),
+        _idDateRow(d, fonts),
+        pw.SizedBox(height: 2),
+        _styledTable(
+          fonts: fonts,
+          headers: const ['', 'OD/OS', 'SPH', 'CyL', 'Axis'],
+          rows: [
+            [
+              'Before',
+              'OD',
+              _v(d.refractionBeforeOD, 'SPH'),
+              _v(d.refractionBeforeOD, 'CYL'),
+              _v(d.refractionBeforeOD, 'Axis'),
+            ],
+            [
+              '',
+              'OS',
+              _v(d.refractionBeforeOS, 'SPH'),
+              _v(d.refractionBeforeOS, 'CYL'),
+              _v(d.refractionBeforeOS, 'Axis'),
+            ],
+            [
+              'After',
+              'OD',
+              _v(d.refractionAfterOD, 'SPH'),
+              _v(d.refractionAfterOD, 'CYL'),
+              _v(d.refractionAfterOD, 'Axis'),
+            ],
+            [
+              '',
+              'OS',
+              _v(d.refractionAfterOS, 'SPH'),
+              _v(d.refractionAfterOS, 'CYL'),
+              _v(d.refractionAfterOS, 'Axis'),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ══════════ Table 2: Keratom Result (أعلى يمين) ══════════
+  static pw.Widget _keratomTable(EyeExamModel d, _Fonts fonts) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        _tableTitle('Keratom Result', fonts),
+        pw.SizedBox(height: 2),
+        _idDateRow(d, fonts),
+        pw.SizedBox(height: 2),
+        _styledTable(
+          fonts: fonts,
+          headers: const ['OD/OS', 'Param', 'Value', 'Ax'],
+          rows: [
+            [
+              'OD',
+              'R1',
+              _v(d.keratoOD, 'R1'),
+              _v(d.keratoOD, 'R1Ax'),
+            ],
+            [
+              '',
+              'R2',
+              _v(d.keratoOD, 'R2'),
+              _v(d.keratoOD, 'R2Ax'),
+            ],
+            [
+              '',
+              'CyL',
+              _v(d.keratoOD, 'CYL'),
+              _v(d.keratoOD, 'CYLAx'),
+            ],
+            [
+              'OS',
+              'R1',
+              _v(d.keratoOS, 'R1'),
+              _v(d.keratoOS, 'R1Ax'),
+            ],
+            [
+              '',
+              'R2',
+              _v(d.keratoOS, 'R2'),
+              _v(d.keratoOS, 'R2Ax'),
+            ],
+            [
+              '',
+              'CyL',
+              _v(d.keratoOS, 'CYL'),
+              _v(d.keratoOS, 'CYLAx'),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ══════════ Table 3: Best Correction (أسفل يسار) ══════════
+  static pw.Widget _bestCorrectionTable(EyeExamModel d, _Fonts fonts) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        _tableTitle('Best Correction', fonts),
+        pw.SizedBox(height: 2),
+        _styledTable(
+          fonts: fonts,
+          headers: const ['OD/OS', 'BcVA', 'SPH', 'CyL', 'Axis'],
+          rows: [
+            [
+              'OD',
+              _v(d.bestCorrOD, 'BcVA'),
+              _v(d.bestCorrOD, 'SPH'),
+              _v(d.bestCorrOD, 'CYL'),
+              _v(d.bestCorrOD, 'Axis'),
+            ],
+            [
+              'OS',
+              _v(d.bestCorrOS, 'BcVA'),
+              _v(d.bestCorrOS, 'SPH'),
+              _v(d.bestCorrOS, 'CYL'),
+              _v(d.bestCorrOS, 'Axis'),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ══════════ Table 4: Auto lens meter (أسفل يمين) ══════════
+  static pw.Widget _autoLensTable(EyeExamModel d, _Fonts fonts) {
+    return pw.Column(
+      crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+      children: [
+        _tableTitle('Auto lens meter', fonts),
+        pw.SizedBox(height: 2),
+        _idDateRow(d, fonts),
+        pw.SizedBox(height: 2),
+        _styledTable(
+          fonts: fonts,
+          headers: const ['OD/OS', 'SPH', 'CyL', 'Axis', 'ADD'],
+          rows: [
+            [
+              'OD',
+              _v(d.autoLensOD, 'SPH'),
+              _v(d.autoLensOD, 'CYL'),
+              _v(d.autoLensOD, 'Axis'),
+              _v(d.autoLensOD, 'ADD'),
+            ],
+            [
+              'OS',
+              _v(d.autoLensOS, 'SPH'),
+              _v(d.autoLensOS, 'CYL'),
+              _v(d.autoLensOS, 'Axis'),
+              _v(d.autoLensOS, 'ADD'),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  // ── عناصر مشتركة ──
+
+  static pw.Widget _tableTitle(String text, _Fonts fonts) {
+    return pw.Text(
+      text,
+      textAlign: pw.TextAlign.center,
+      style: _style(fonts, fontSize: 9, bold: true),
     );
   }
 
   static pw.Widget _idDateRow(EyeExamModel d, _Fonts fonts) {
-    final s = _style(fonts, fontSize: 7);
+    final s = _style(fonts, fontSize: 6);
     return pw.Row(
       children: [
         pw.Expanded(child: pw.Text('ID : ${d.id}', style: s)),
@@ -293,7 +330,10 @@ class ReceiptPdfService {
     );
   }
 
-  /// جدول بحدود زرقاء، ترويسة رمادية، ونصوص موسّطة بدقة.
+  /// جدول بحدود سوداء نظيفة، ترويسة رمادية، ونصوص موسّطة.
+  /// ملاحظة: لا نستخدم FlexColumnWidth هنا — ثبُت بالتجربة أن أكثر من
+  /// جدول Flex في عمود واحد يجعل صف الجداول الثاني ينهار لارتفاع صفري
+  /// ويختفي من الصفحة. التوزيع الافتراضي يملأ العرض المتاح بشكل سليم.
   static pw.Widget _styledTable({
     required _Fonts fonts,
     required List<String> headers,
@@ -302,21 +342,22 @@ class ReceiptPdfService {
     pw.Widget cell(String text, {bool header = false}) {
       return pw.Container(
         alignment: pw.Alignment.center,
-        padding: const pw.EdgeInsets.symmetric(vertical: 2.5, horizontal: 2),
+        padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 1),
         color: header ? _headerGrey : null,
         child: pw.Text(
           text,
           textAlign: pw.TextAlign.center,
-          style: _style(fonts, fontSize: 7, bold: header),
+          style: _style(
+            fonts,
+            fontSize: header ? 7 : 6.5,
+            bold: header,
+          ),
         ),
       );
     }
 
     return pw.Table(
-      border: pw.TableBorder.all(color: _blue, width: 0.6),
-      columnWidths: {
-        for (var i = 0; i < headers.length; i++) i: const pw.FlexColumnWidth(),
-      },
+      border: pw.TableBorder.all(color: _black, width: 0.8),
       children: [
         pw.TableRow(children: [for (final h in headers) cell(h, header: true)]),
         for (final row in rows)

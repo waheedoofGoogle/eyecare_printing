@@ -202,7 +202,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.print_outlined),
-              title: const Text('إعادة الطباعة (3 نسخ)'),
+              title: const Text('إعادة الطباعة (نصف A5)'),
               onTap: () {
                 Navigator.pop(ctx);
                 _printRecord(rec);

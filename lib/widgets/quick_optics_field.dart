@@ -71,8 +71,12 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
     HapticFeedback.selectionClick();
     final current = double.tryParse(widget.controller.text.trim()) ?? 0.0;
     var next = ((current + delta) * 100).round() / 100.0;
-    // حد Axis بين 0 و 180
-    if (widget.label == 'Axis') {
+    // حد محاور الاتجاه بين 0 و 180
+    if (widget.label == 'Axis' ||
+        widget.label == 'Ax' ||
+        widget.label == 'R1Ax' ||
+        widget.label == 'R2Ax' ||
+        widget.label == 'CYLAx') {
       if (next < 0) next = 0;
       if (next > 180) next = 180;
     }
@@ -90,9 +94,26 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
   }
 
   String _format(double v) {
-    if (widget.label == 'Axis') return v.toStringAsFixed(0);
-    if (widget.label == 'KAVG' || widget.label == 'CVA') {
+    if (widget.label == 'Axis' ||
+        widget.label == 'Ax' ||
+        widget.label == 'R1Ax' ||
+        widget.label == 'R2Ax' ||
+        widget.label == 'CYLAx') {
+      return v.toStringAsFixed(0);
+    }
+    if (widget.label == 'KAVG' ||
+        widget.label == 'CVA' ||
+        widget.label == 'BcVA') {
       return v == 0 ? '' : v.toStringAsFixed(2);
+    }
+    if (widget.label == 'R1' || widget.label == 'R2') {
+      return v == 0 ? '' : v.toStringAsFixed(2);
+    }
+    if (widget.label == 'ADD') {
+      if (v == 0) return '0.00';
+      final s = v.toStringAsFixed(2);
+      if (v > 0) return '+$s';
+      return s;
     }
     if (v == 0) return '0.00';
     final s = v.toStringAsFixed(2);
@@ -115,6 +136,7 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
     final inputH = compact ? 40.0 : 46.0;
     // زوايا موحّدة (12) مطابقة لثيم التطبيق لبقية الخانات.
     final radius = BorderRadius.circular(12);
+    final isBcva = widget.label == 'BcVA';
 
     final hasValue = widget.controller.text.trim().isNotEmpty;
     final borderColor = _focused
@@ -149,12 +171,17 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
       child: TextField(
         controller: widget.controller,
         focusNode: widget.focusNode,
-        keyboardType: const TextInputType.numberWithOptions(
-          decimal: true,
-          signed: true,
-        ),
+        keyboardType: isBcva
+            ? TextInputType.text
+            : const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
         inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-.]')),
+          if (isBcva)
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9/.]'))
+          else
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-.]')),
         ],
         textAlign: TextAlign.center,
         style: TextStyle(
