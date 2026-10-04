@@ -181,26 +181,19 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                     (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: ageCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'العمر'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 2,
-                    child: TextFormField(
-                      controller: phoneCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(signed: false),
-                      decoration: const InputDecoration(labelText: 'الهاتف'),
-                    ),
-                  ),
-                ],
+              TextFormField(
+                controller: ageCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                    labelText: 'العمر (سنوات)',
+                    hintText: 'مثال: 30'),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: phoneCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(signed: false),
+                decoration: const InputDecoration(labelText: 'الهاتف'),
               ),
             ],
           ),

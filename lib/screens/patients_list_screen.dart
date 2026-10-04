@@ -83,32 +83,24 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                     (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
               ),
               const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: ageCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'العمر',
-                        prefixIcon: Icon(Icons.cake_outlined),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 2,
-                    child: TextFormField(
-                      controller: phoneCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(signed: false),
-                      decoration: const InputDecoration(
-                        labelText: 'الهاتف',
-                        prefixIcon: Icon(Icons.phone_outlined),
-                      ),
-                    ),
-                  ),
-                ],
+              TextFormField(
+                controller: ageCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'العمر (سنوات)',
+                  hintText: 'مثال: 30',
+                  prefixIcon: Icon(Icons.cake_outlined),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: phoneCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(signed: false),
+                decoration: const InputDecoration(
+                  labelText: 'الهاتف',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
               ),
             ],
           ),

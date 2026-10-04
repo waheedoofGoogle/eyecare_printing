@@ -1032,9 +1032,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       readOnly: locked,
       enabled: !locked,
       keyboardType: TextInputType.number,
+      textInputAction: TextInputAction.next,
       decoration: const InputDecoration(
-        labelText: 'العمر',
-        hintText: '30',
+        labelText: 'العمر (سنوات)',
+        hintText: 'مثال: 30',
         prefixIcon: Icon(Icons.cake_outlined),
       ),
     );
@@ -1098,19 +1099,16 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       children: [
         nameField,
         gap,
+        // العمر في سطر مستقل كامل ليكون واضحاً.
+        ageField,
+        gap,
         LayoutBuilder(
           builder: (ctx, cons) {
-            // شاشة ضيقة: 2 خانة في السطر + ملاحظات في سطر مستقل.
+            // الهاتف سطر مستقل، ثم رقم الفحص + التاريخ.
             if (cons.maxWidth < 560) {
               return Column(
                 children: [
-                  Row(
-                    children: [
-                      Expanded(child: ageField),
-                      const SizedBox(width: 10),
-                      Expanded(child: phoneField),
-                    ],
-                  ),
+                  phoneField,
                   gap,
                   Row(
                     children: [
@@ -1124,21 +1122,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 ],
               );
             }
-            // شاشة عريضة: صف كامل للعمر/الهاتف/ID وآخر للتاريخ/الملاحظات.
+            // شاشة عريضة: الهاتف سطر مستقل ثم ID والتاريخ والملاحظات.
             return Column(
               children: [
-                Row(
-                  children: [
-                    Expanded(child: ageField),
-                    const SizedBox(width: 10),
-                    Expanded(child: phoneField),
-                    const SizedBox(width: 10),
-                    Expanded(child: idField),
-                  ],
-                ),
+                phoneField,
                 gap,
                 Row(
                   children: [
+                    Expanded(child: idField),
+                    const SizedBox(width: 10),
                     SizedBox(width: 168, child: dateField),
                     const SizedBox(width: 10),
                     Expanded(child: notesField),
