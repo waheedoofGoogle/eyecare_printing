@@ -189,6 +189,117 @@ class _HistoryScreenState extends State<HistoryScreen> {
     }
   }
 
+  /// حذف مريض نهائياً مع كل فحوصاته (CASCADE في القاعدة).
+  Future<void> _confirmDeletePatient(PatientModel p) async {
+    if (p.id == null) return;
+    var examCount = 0;
+    if (_selectedPatient?.id == p.id) {
+      examCount = _exams.length;
+    } else {
+      try {
+        final exams = await DatabaseHelper.instance
+            .getPatientExams(p.id!)
+            .timeout(const Duration(seconds: 6));
+        examCount = exams.length;
+      } catch (_) {
+        examCount = 0;
+      }
+    }
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف المريض؟'),
+        content: Text(
+          'سيُحذف المريض "${p.name}" نهائياً'
+          '${examCount > 0 ? ' مع $examCount فحص مرتبط' : ''}.\n'
+          'لا يمكن التراجع عن هذا الإجراء.',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('حذف نهائي'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await DatabaseHelper.instance.deletePatient(p.id!);
+      if (!mounted) return;
+      if (_selectedPatient?.id == p.id) {
+        setState(() {
+          _selectedPatient = null;
+          _exams = [];
+        });
+      }
+      await _refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم حذف المريض وفحوصاته')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    }
+  }
+
+  void _patientActions(PatientModel p) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                p.name,
+                style: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_open_outlined),
+              title: const Text('فتح فحوصات المريض'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openPatient(p);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.add_rounded),
+              title: const Text('فحص جديد لهذا المريض'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _newExamForPatient(p);
+              },
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.delete_outline, color: Colors.red),
+              title: const Text('حذف المريض وفحوصاته',
+                  style: TextStyle(color: Colors.red)),
+              onTap: () {
+                Navigator.pop(ctx);
+                _confirmDeletePatient(p);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _examActions(ExamRecord rec) {
     showModalBottomSheet(
       context: context,
@@ -446,8 +557,25 @@ class _HistoryScreenState extends State<HistoryScreen> {
             _miniChip(Icons.badge_outlined, 'ID ${p.id}'),
           ],
         ),
-        trailing: const Icon(Icons.chevron_left_rounded),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            IconButton(
+              tooltip: 'حذف المريض',
+              icon: const Icon(Icons.delete_outline,
+                  size: 21, color: Colors.red),
+              onPressed: () => _confirmDeletePatient(p),
+            ),
+            IconButton(
+              tooltip: 'خيارات',
+              icon: const Icon(Icons.more_vert_rounded, size: 21),
+              onPressed: () => _patientActions(p),
+            ),
+            const Icon(Icons.chevron_left_rounded),
+          ],
+        ),
         onTap: () => _openPatient(p),
+        onLongPress: () => _patientActions(p),
       ),
     );
   }
@@ -508,6 +636,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  IconButton(
+                    onPressed: () =>
+                        _confirmDeletePatient(_selectedPatient!),
+                    icon: const Icon(Icons.delete_outline,
+                        color: Colors.red),
+                    tooltip: 'حذف المريض وفحوصاته',
                   ),
                 ],
               ),
