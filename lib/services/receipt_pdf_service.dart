@@ -225,103 +225,168 @@ class ReceiptPdfService {
     );
   }
 
-  // ══════════ Table 1: Refraction Result (أعلى يسار) ══════════
+  // ══════════ Table 1: Refraction Result (أعلى يسار) — بخلايا مدمجة ══════════
+  // Before مدمجة بارتفاع صفين + After مدمجة بارتفاع صفين (بدل الخلايا الفارغة).
   static pw.Widget _refractionTable(EyeExamModel d, _Fonts fonts) {
+    final data = [
+      ['OD', _v(d.refractionBeforeOD, 'SPH'), _v(d.refractionBeforeOD, 'CYL'),
+        _v(d.refractionBeforeOD, 'Axis')],
+      ['OS', _v(d.refractionBeforeOS, 'SPH'), _v(d.refractionBeforeOS, 'CYL'),
+        _v(d.refractionBeforeOS, 'Axis')],
+      ['OD', _v(d.refractionAfterOD, 'SPH'), _v(d.refractionAfterOD, 'CYL'),
+        _v(d.refractionAfterOD, 'Axis')],
+      ['OS', _v(d.refractionAfterOS, 'SPH'), _v(d.refractionAfterOS, 'CYL'),
+        _v(d.refractionAfterOS, 'Axis')],
+    ];
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
         _tableTitle('Refraction Result', fonts),
         pw.SizedBox(height: 2),
-        _styledTable(
-          fonts: fonts,
-          headers: const ['', 'OD/OS', 'SPH', 'CyL', 'Axis'],
-          rows: [
-            [
-              'Before',
-              'OD',
-              _v(d.refractionBeforeOD, 'SPH'),
-              _v(d.refractionBeforeOD, 'CYL'),
-              _v(d.refractionBeforeOD, 'Axis'),
+        pw.Container(
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(color: _black, width: 0.8),
+          ),
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              // عمود العناوين المدمج: فراغ الترويسة + Before×2 + After×2
+              pw.Expanded(
+                flex: 1,
+                child: pw.Column(
+                  children: [
+                    _mCell('', fonts, header: true, height: _headH),
+                    _mCell('Before', fonts,
+                        firstCol: true, height: _bodyH * 2),
+                    _mCell('After', fonts,
+                        firstCol: true,
+                        height: _bodyH * 2,
+                        bottom: false),
+                  ],
+                ),
+              ),
+              // جدول البيانات بدون عمود العناوين
+              pw.Expanded(
+                flex: 4,
+                child: pw.Column(
+                  children: [
+                    pw.Row(
+                      children: [
+                        for (var i = 0;
+                            i < _refrHeaders.length;
+                            i++)
+                          pw.Expanded(
+                            child: _mCell(_refrHeaders[i], fonts,
+                                header: true,
+                                height: _headH,
+                                right: i < _refrHeaders.length - 1),
+                          ),
+                      ],
+                    ),
+                    for (var r = 0; r < data.length; r++)
+                      pw.Row(
+                        children: [
+                          for (var i = 0; i < data[r].length; i++)
+                            pw.Expanded(
+                              child: _mCell(data[r][i], fonts,
+                                  firstCol: i == 0,
+                                  height: _bodyH,
+                                  right: i < data[r].length - 1,
+                                  bottom: r < data.length - 1),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
             ],
-            [
-              '',
-              'OS',
-              _v(d.refractionBeforeOS, 'SPH'),
-              _v(d.refractionBeforeOS, 'CYL'),
-              _v(d.refractionBeforeOS, 'Axis'),
-            ],
-            [
-              'After',
-              'OD',
-              _v(d.refractionAfterOD, 'SPH'),
-              _v(d.refractionAfterOD, 'CYL'),
-              _v(d.refractionAfterOD, 'Axis'),
-            ],
-            [
-              '',
-              'OS',
-              _v(d.refractionAfterOS, 'SPH'),
-              _v(d.refractionAfterOS, 'CYL'),
-              _v(d.refractionAfterOS, 'Axis'),
-            ],
-          ],
+          ),
         ),
       ],
     );
   }
 
-  // ══════════ Table 2: Keratometry Result (أعلى يمين) ══════════
+  static const _refrHeaders = ['OD/OS', 'SPH', 'CyL', 'Axis'];
+
+  // ══════════ Table 2: Keratometry Result (أعلى يمين) — بخلايا مدمجة ══════════
+  // OD مدمجة ×3 صفوف + OS مدمجة ×3 صفوف.
   static pw.Widget _keratomTable(EyeExamModel d, _Fonts fonts) {
+    final data = [
+      ['R1', _v(d.keratoOD, 'R1'), _v(d.keratoOD, 'R1Ax')],
+      ['R2', _v(d.keratoOD, 'R2'), _v(d.keratoOD, 'R2Ax')],
+      ['CyL', _v(d.keratoOD, 'CYL'), _v(d.keratoOD, 'CYLAx')],
+      ['R1', _v(d.keratoOS, 'R1'), _v(d.keratoOS, 'R1Ax')],
+      ['R2', _v(d.keratoOS, 'R2'), _v(d.keratoOS, 'R2Ax')],
+      ['CyL', _v(d.keratoOS, 'CYL'), _v(d.keratoOS, 'CYLAx')],
+    ];
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
         _tableTitle('Keratometry Result', fonts),
         pw.SizedBox(height: 2),
-        _styledTable(
-          fonts: fonts,
-          headers: const ['OD/OS', 'Param', 'Value', 'Ax'],
-          rows: [
-            [
-              'OD',
-              'R1',
-              _v(d.keratoOD, 'R1'),
-              _v(d.keratoOD, 'R1Ax'),
+        pw.Container(
+          decoration: pw.BoxDecoration(
+            border: pw.Border.all(color: _black, width: 0.8),
+          ),
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              // عمود العين المدمج: ترويسة + OD×3 + OS×3
+              pw.Expanded(
+                flex: 1,
+                child: pw.Column(
+                  children: [
+                    _mCell('OD/OS', fonts, header: true, height: _headH),
+                    _mCell('OD', fonts,
+                        firstCol: true, height: _bodyH * 3),
+                    _mCell('OS', fonts,
+                        firstCol: true,
+                        height: _bodyH * 3,
+                        bottom: false),
+                  ],
+                ),
+              ),
+              pw.Expanded(
+                flex: 3,
+                child: pw.Column(
+                  children: [
+                    pw.Row(
+                      children: [
+                        for (var i = 0;
+                            i < _kerHeaders.length;
+                            i++)
+                          pw.Expanded(
+                            child: _mCell(_kerHeaders[i], fonts,
+                                header: true,
+                                height: _headH,
+                                right: i < _kerHeaders.length - 1),
+                          ),
+                      ],
+                    ),
+                    for (var r = 0; r < data.length; r++)
+                      pw.Row(
+                        children: [
+                          for (var i = 0; i < data[r].length; i++)
+                            pw.Expanded(
+                              child: _mCell(data[r][i], fonts,
+                                  firstCol: i == 0,
+                                  height: _bodyH,
+                                  right: i < data[r].length - 1,
+                                  bottom: r < data.length - 1),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
             ],
-            [
-              '',
-              'R2',
-              _v(d.keratoOD, 'R2'),
-              _v(d.keratoOD, 'R2Ax'),
-            ],
-            [
-              '',
-              'CyL',
-              _v(d.keratoOD, 'CYL'),
-              _v(d.keratoOD, 'CYLAx'),
-            ],
-            [
-              'OS',
-              'R1',
-              _v(d.keratoOS, 'R1'),
-              _v(d.keratoOS, 'R1Ax'),
-            ],
-            [
-              '',
-              'R2',
-              _v(d.keratoOS, 'R2'),
-              _v(d.keratoOS, 'R2Ax'),
-            ],
-            [
-              '',
-              'CyL',
-              _v(d.keratoOS, 'CYL'),
-              _v(d.keratoOS, 'CYLAx'),
-            ],
-          ],
+          ),
         ),
       ],
     );
   }
+
+  static const _kerHeaders = ['Param', 'Value', 'Ax'];
 
   // ══════════ Table 3: Best Correction (أسفل يسار) ══════════
   // عمود واحد مدمج "VA => BcVA": خانتا إدخال، خلية طباعة واحدة.
@@ -397,6 +462,59 @@ class ReceiptPdfService {
   }
 
   // ── عناصر مشتركة ──
+
+  /// ارتفاعات ثابتة لشبكة الخلايا المدمجة حتى تتطابق الأعمدة بدقة.
+  static const double _headH = 14.0;
+  static const double _bodyH = 12.0;
+
+  /// خلية شبكية بحدود داخلية (يمين/أسفل) — الحافة الخارجية يرسمها
+  /// الـ Container الأب عبر Border.all لتفادي التضاعف.
+  static pw.Widget _mCell(
+    String text,
+    _Fonts fonts, {
+    bool header = false,
+    bool firstCol = false,
+    required double height,
+    bool right = true,
+    bool bottom = true,
+  }) {
+    PdfColor? bg;
+    if (header) {
+      bg = _headerGrey;
+    } else if (firstCol) {
+      bg = _firstColGrey;
+    }
+    final bold = header || firstCol;
+    return pw.Container(
+      height: height,
+      alignment: pw.Alignment.center,
+      // بدون حشو عمودي: التوسيط العمودي يتم عبر alignment.center فقط،
+      // لأن الحشو العلوي مع خط Cairo كان يرفع النص بصرياً عن الوسط.
+      padding: const pw.EdgeInsets.symmetric(horizontal: 2),
+      decoration: pw.BoxDecoration(
+        color: bg,
+        border: pw.Border(
+          right: right
+              ? const pw.BorderSide(color: _black, width: 0.8)
+              : pw.BorderSide.none,
+          bottom: bottom
+              ? const pw.BorderSide(color: _black, width: 0.8)
+              : pw.BorderSide.none,
+        ),
+      ),
+      child: pw.Center(
+        child: pw.Text(
+          text,
+          textAlign: pw.TextAlign.center,
+          style: _style(
+            fonts,
+            fontSize: header ? 7 : 6.5,
+            bold: bold,
+          ),
+        ),
+      ),
+    );
+  }
 
   static pw.Widget _tableTitle(String text, _Fonts fonts) {
     return pw.Text(
