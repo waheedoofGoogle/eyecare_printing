@@ -616,8 +616,9 @@ class _EditPatientDialogState extends State<_EditPatientDialog> {
                   labelText: 'ID FOR SICK *',
                   hintText: 'رقم المريض الثابت',
                 ),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'أدخل رقم المريض' : null,
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'أدخل رقم المريض'
+                    : null,
               ),
               const SizedBox(height: 10),
               TextFormField(
