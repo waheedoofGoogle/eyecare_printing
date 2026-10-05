@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 ///  • ملصق واضح + قيمة كبيرة بخط واضح (tabular)
 ///  • إطار وزوايا موحّدة (12) مطابقة للثيم مع توهج عند التركيز
 ///  • أزرار تحكم صغيرة أسفل الخانة (− / + / مسح) للتعديل السريع
-///  • انتقال تلقائي للخانة التالية + إشعار الأب للتقدّم
+///  • التنقل بين الخانات يدوي فقط (زر التالي بلوحة المفاتيح) + إشعار الأب للتقدّم
 class QuickOpticsField extends StatefulWidget {
   final String label;
   final String? hint;
@@ -15,7 +15,6 @@ class QuickOpticsField extends StatefulWidget {
   final double step;
   final bool signed;
   final bool showStepper;
-  final int autoAdvanceLength;
   final ValueChanged<String>? onChangedExternal;
   final Color accent;
 
@@ -32,7 +31,6 @@ class QuickOpticsField extends StatefulWidget {
     this.step = 0.25,
     this.signed = true,
     this.showStepper = true,
-    this.autoAdvanceLength = 5,
     this.onChangedExternal,
     this.accent = const Color(0xFF0B5CAD),
     this.fillWidth = false,
@@ -122,11 +120,9 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
   }
 
   void _onChanged(String value) {
+    // لا يوجد انتقال تلقائي: البقاء في نفس الخانة حتى يضغط المستخدم
+    // زر "التالي" بلوحة المفاتيح (onSubmitted) أو يلمس الخانة التالية يدوياً.
     widget.onChangedExternal?.call(value);
-    final t = value.trim();
-    if (t.length >= widget.autoAdvanceLength && double.tryParse(t) != null) {
-      widget.nextFocus?.requestFocus();
-    }
   }
 
   @override

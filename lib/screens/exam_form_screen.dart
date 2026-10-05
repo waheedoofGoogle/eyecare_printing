@@ -1363,7 +1363,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              'أربع جداول مطابقة للتقرير: Refraction و Keratom و Best و Lens — استخدم ±0.25 والانتقال تلقائي.',
+              'أربع جداول مطابقة للتقرير: Refraction و Keratom و Best و Lens — استخدم ±0.25 والتنقل بزر التالي.',
               style: TextStyle(fontSize: compact ? 11 : 12.5, height: 1.5),
             ),
           ),
@@ -2043,13 +2043,6 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       signed: isDiopter,
       showStepper: !isBcva,
       fillWidth: true,
-      autoAdvanceLength: (isAxis || isRAx)
-          ? 3
-          : isBcva
-          ? 3
-          : isR
-          ? 4
-          : 5,
       onChangedExternal: (_) {
         if (mounted) setState(() {});
       },
