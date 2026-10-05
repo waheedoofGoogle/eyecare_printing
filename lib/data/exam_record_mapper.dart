@@ -21,6 +21,7 @@ class ExamRecordMapper {
     String patientName = '',
     String age = '',
     String phone = '',
+    String patientCode = '',
   }) {
     Map<String, dynamic> decode(String src) {
       try {
@@ -100,6 +101,7 @@ class ExamRecordMapper {
       patientName: patientName,
       age: age,
       phone: phone,
+      patientCode: patientCode,
       id: rec.code,
       date: rec.date,
       notes: rec.notes,

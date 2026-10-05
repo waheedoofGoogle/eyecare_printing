@@ -10,9 +10,11 @@ import 'data_models.dart';
 /// مساعد قاعدة البيانات المحلية (SQLite).
 ///
 /// جدولان:
-///  1) patients (id, name, age, phone, created_at)
+///  1) patients (id, code, name, age, phone, created_at)
+///     - code: رقم المريض اليدوي الثابت (ID FOR SICK) — إجباري وفريد.
 ///  2) exams (id, patient_id, date, code, refraction_data_json,
 ///     lensmeter_data_json, notes, created_at)
+///     - code: رقم الفحص/الإيصال اليدوي — إجباري وفريد.
 ///
 /// يعمل على أندرويد/iOS عبر sqflite وعلى ويندوز/لينكس عبر ffi.
 class DatabaseHelper {
@@ -20,7 +22,7 @@ class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const _dbName = 'eyecare.db';
-  static const _dbVersion = 1;
+  static const _dbVersion = 2;
 
   Database? _db;
   String? _pathOverride;
@@ -50,6 +52,7 @@ class DatabaseHelper {
             version: _dbVersion,
             onConfigure: _onConfigure,
             onCreate: _onCreate,
+            onUpgrade: _onUpgrade,
           ),
         );
       }
@@ -64,6 +67,7 @@ class DatabaseHelper {
             version: _dbVersion,
             onConfigure: _onConfigure,
             onCreate: _onCreate,
+            onUpgrade: _onUpgrade,
           ),
         );
       }
@@ -74,6 +78,7 @@ class DatabaseHelper {
         version: _dbVersion,
         onConfigure: _onConfigure,
         onCreate: _onCreate,
+        onUpgrade: _onUpgrade,
       );
     } catch (e) {
       throw DataStoreException('تعذّر فتح قاعدة البيانات: $e');
@@ -88,6 +93,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE patients (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL DEFAULT '',
         name TEXT NOT NULL,
         age TEXT NOT NULL DEFAULT '',
         phone TEXT NOT NULL DEFAULT '',
@@ -110,8 +116,28 @@ class DatabaseHelper {
         'CREATE INDEX idx_patients_name ON patients(name)');
     await db.execute(
         'CREATE INDEX idx_patients_phone ON patients(phone)');
+    await db.execute(
+        'CREATE UNIQUE INDEX idx_patients_code ON patients(code)');
     await db.execute('CREATE INDEX idx_exams_code ON exams(code)');
     await db.execute('CREATE INDEX idx_exams_patient ON exams(patient_id)');
+  }
+
+  /// ترحيل v1 → v2: إضافة رقم المريض الثابت (code).
+  /// القدامى يُملأ كودهم من الرقم الداخلي (id) — لا يُكسر أي ربط
+  /// لأن الفحوصات مرتبطة بـ patient_id الرقمي وليس بالكود.
+  Future<void> _onUpgrade(Database db, int oldV, int newV) async {
+    if (oldV < 2) {
+      final cols = await db.rawQuery('PRAGMA table_info(patients)');
+      final hasCode = cols.any((c) => c['name'] == 'code');
+      if (!hasCode) {
+        await db.execute(
+            "ALTER TABLE patients ADD COLUMN code TEXT NOT NULL DEFAULT ''");
+        await db.execute(
+            "UPDATE patients SET code = CAST(id AS TEXT) WHERE code = ''");
+      }
+      await db.execute(
+          'CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_code ON patients(code)');
+    }
   }
 
   // ── Patients CRUD ──
@@ -125,7 +151,7 @@ class DatabaseHelper {
     }
   }
 
-  /// بحث لحظي بالاسم أو الهاتف أو المعرف.
+  /// بحث لحظي بالاسم أو الهاتف أو رقم المريض (code) أو المعرف الداخلي.
   Future<List<PatientModel>> searchPatients(String query) async {
     try {
       final db = await database;
@@ -138,14 +164,43 @@ class DatabaseHelper {
       final like = '%$q%';
       final rows = await db.query(
         'patients',
-        where: 'name LIKE ? OR phone LIKE ? OR CAST(id AS TEXT) LIKE ?',
-        whereArgs: [like, like, like],
+        where:
+            'name LIKE ? OR phone LIKE ? OR code LIKE ? OR CAST(id AS TEXT) LIKE ?',
+        whereArgs: [like, like, like, like],
         orderBy: 'id DESC',
         limit: 100,
       );
       return rows.map(PatientModel.fromMap).toList();
     } catch (e) {
       throw DataStoreException('تعذّر البحث: $e');
+    }
+  }
+
+  /// بحث عن مريض برقمه الثابت (ID FOR SICK).
+  Future<PatientModel?> findPatientByCode(String code) async {
+    try {
+      if (code.trim().isEmpty) return null;
+      final db = await database;
+      final rows = await db.query('patients',
+          where: 'code = ?', whereArgs: [code.trim()], limit: 1);
+      if (rows.isEmpty) return null;
+      return PatientModel.fromMap(rows.first);
+    } catch (e) {
+      throw DataStoreException('تعذّر التحقق من رقم المريض: $e');
+    }
+  }
+
+  /// اقتراح الرقم التالي لمرض جديد: أكبر كود رقمي + 1.
+  Future<String> suggestNextPatientCode() async {
+    try {
+      final db = await database;
+      final rows = await db.rawQuery(
+          'SELECT MAX(CAST(code AS INTEGER)) AS m FROM patients');
+      final m = rows.first['m'];
+      final next = (m is int ? m : int.tryParse('$m') ?? 0) + 1;
+      return '$next';
+    } catch (_) {
+      return '';
     }
   }
 

@@ -1,6 +1,10 @@
 /// نماذج طبقة البيانات (Patients / Exams).
 class PatientModel {
   final int? id;
+
+  /// رقم المريض اليدوي الثابت (ID FOR SICK) — إجباري وفريد.
+  /// للمرضى القدامى يُملأ تلقائياً من الرقم الداخلي (id).
+  final String code;
   final String name;
   final String age;
   final String phone;
@@ -8,6 +12,7 @@ class PatientModel {
 
   const PatientModel({
     this.id,
+    this.code = '',
     required this.name,
     this.age = '',
     this.phone = '',
@@ -16,6 +21,7 @@ class PatientModel {
 
   Map<String, Object?> toMap() => {
         if (id != null) 'id': id,
+        'code': code,
         'name': name,
         'age': age,
         'phone': phone,
@@ -24,6 +30,7 @@ class PatientModel {
 
   factory PatientModel.fromMap(Map<String, Object?> m) => PatientModel(
         id: m['id'] as int?,
+        code: (m['code'] ?? '') as String,
         name: (m['name'] ?? '') as String,
         age: (m['age'] ?? '') as String,
         phone: (m['phone'] ?? '') as String,

@@ -10,7 +10,8 @@ import '../theme/app_theme.dart';
 import 'exam_form_screen.dart';
 
 /// شاشة المريض: بياناته + قائمة فحوصاته + زر فحص جديد ينتمي له.
-/// رقم الفحص (ID) يُحدد يدوياً داخل شاشة الإدخال.
+/// رقم المريض (ID FOR SICK) ثابت في بياناته، ورقم الفحص يُحدد يدوياً
+/// داخل شاشة الإدخال لكل زيارة.
 class PatientDetailScreen extends StatefulWidget {
   final int patientId;
 
@@ -71,6 +72,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       patientName: _patient?.name ?? rec.patientName ?? '',
       age: _patient?.age ?? '',
       phone: rec.patientPhone ?? _patient?.phone ?? '',
+      patientCode: _patient?.code ?? '',
     );
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -90,6 +92,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       patientName: _patient?.name ?? rec.patientName ?? '',
       age: _patient?.age ?? '',
       phone: rec.patientPhone ?? _patient?.phone ?? '',
+      patientCode: _patient?.code ?? '',
     );
     if (model.patientName.isEmpty) model.patientName = '—';
     final position = await showDialog<PrintPosition>(
@@ -157,10 +160,11 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
     }
   }
 
-  /// تعديل بيانات المريض (الاسم/العمر/الهاتف).
+  /// تعديل بيانات المريض (ID FOR SICK + الاسم/العمر/الهاتف).
   Future<void> _editPatient() async {
     final p = _patient;
     if (p == null) return;
+    final codeCtrl = TextEditingController(text: p.code);
     final nameCtrl = TextEditingController(text: p.name);
     final ageCtrl = TextEditingController(text: p.age);
     final phoneCtrl = TextEditingController(text: p.phone);
@@ -174,6 +178,16 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              TextFormField(
+                controller: codeCtrl,
+                decoration: const InputDecoration(
+                    labelText: 'ID FOR SICK *',
+                    hintText: 'رقم المريض الثابت'),
+                validator: (v) => (v == null || v.trim().isEmpty)
+                    ? 'أدخل رقم المريض'
+                    : null,
+              ),
+              const SizedBox(height: 10),
               TextFormField(
                 controller: nameCtrl,
                 decoration: const InputDecoration(labelText: 'الاسم *'),
@@ -214,8 +228,21 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
     );
     if (ok != true) return;
     try {
+      final newCode = codeCtrl.text.trim();
+      // منع تكرار رقم المريض الثابت لمريض آخر.
+      final owner =
+          await DatabaseHelper.instance.findPatientByCode(newCode);
+      if (owner != null && owner.id != p.id) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(
+                  'رقم المريض "$newCode" مستخدم للمريض "${owner.name}"')));
+        }
+        return;
+      }
       await DatabaseHelper.instance.updatePatient(PatientModel(
         id: p.id,
+        code: newCode,
         name: nameCtrl.text.trim(),
         age: ageCtrl.text.trim(),
         phone: phoneCtrl.text.trim(),
@@ -294,7 +321,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               const Text('ملف المريض'),
               if (p != null)
                 Text(
-                  '${p.name} • مريض #${p.id}',
+                  '${p.name} • ${p.code.isNotEmpty ? 'ID FOR SICK ${p.code}' : 'مريض #${p.id}'}',
                   style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
@@ -339,11 +366,16 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                                       fontWeight: FontWeight.w800),
                                 ),
                                 const Spacer(),
-                                Text(
-                                  'ID = رقم الفحص/الإيصال',
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.grey.shade600),
+                                Flexible(
+                                  child: Text(
+                                    'رقم الفحص لكل زيارة — والـ PDF يطبع ID FOR SICK',
+                                    textAlign: TextAlign.end,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey.shade600),
+                                  ),
                                 ),
                               ],
                             ),
@@ -410,7 +442,11 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                         _mini(Icons.phone_outlined, p.phone),
                       if (p.age.isNotEmpty)
                         _mini(Icons.cake_outlined, 'العمر ${p.age}'),
-                      _mini(Icons.badge_outlined, 'مريض #${p.id}'),
+                      _mini(
+                          Icons.badge_outlined,
+                          p.code.isNotEmpty
+                              ? 'ID FOR SICK ${p.code}'
+                              : 'مريض #${p.id}'),
                     ],
                   ),
                 ],
@@ -496,7 +532,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             const Text('لا توجد فحوصات بعد',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
-            Text('اضغط "فحص جديد" — وسيُطلب رقم الفحص (ID) داخل شاشة الإدخال.',
+            Text('اضغط "فحص جديد" — وسيُطلب رقم الفحص داخل شاشة الإدخال.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
           ],

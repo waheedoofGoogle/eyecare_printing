@@ -30,7 +30,7 @@ class ExcelImportResult {
 
 /// خدمة النسخ الاحتياطي: تصدير SQLite → Excel والعكس.
 ///
-/// الورقة 1 (Patients): ID | Name | Age | Phone | CreatedAt
+/// الورقة 1 (Patients): ID | PatientCode | Name | Age | Phone | CreatedAt
 /// الورقة 2 (Exams): ID | PatientID | Date | Code | RefractionJSON |
 ///   LensmeterJSON | Notes | CreatedAt
 class ExcelService {
@@ -40,6 +40,7 @@ class ExcelService {
 
   static const patientsHeaders = [
     'ID',
+    'PatientCode',
     'Name',
     'Age',
     'Phone',
@@ -115,6 +116,7 @@ class ExcelService {
     for (final pt in patients) {
       sheet.appendRow([
         IntCellValue(pt.id ?? 0),
+        TextCellValue(pt.code),
         TextCellValue(pt.name),
         TextCellValue(pt.age),
         TextCellValue(pt.phone),
@@ -198,19 +200,39 @@ class ExcelService {
     if (patientsSheet != null) {
       final rows = patientsSheet.rows;
       _assertHeader(rows, ['name'], 'المرضى');
+      // توافق قديم: ملفات النسخ قبل v2 بلا عمود PatientCode
+      // (ID | Name | Age | Phone | CreatedAt).
+      final headerCells =
+          rows.first.map((c) => _cellText(c).toLowerCase()).toList();
+      final codeIdx = headerCells.indexOf('patientcode');
+      final hasCodeCol = codeIdx >= 0;
+      // إزاحة الأعمدة حسب وجود عمود الكود.
+      int nameIdx() => hasCodeCol ? 2 : 1;
       for (var i = 1; i < rows.length; i++) {
         final c = rows[i];
         if (_rowEmpty(c)) continue;
         final oldId = int.tryParse(_cell(c, 0)) ?? 0;
-        final name = _cell(c, 1).trim();
-        final age = _cell(c, 2).trim();
-        final phone = _cell(c, 3).trim();
-        final createdAt = _cell(c, 4).trim().isNotEmpty
-            ? _cell(c, 4).trim()
+        final code = hasCodeCol
+            ? _cell(c, codeIdx).trim()
+            : '';
+        final name = _cell(c, nameIdx()).trim();
+        final age = _cell(c, nameIdx() + 1).trim();
+        final phone = _cell(c, nameIdx() + 2).trim();
+        final createdAt = _cell(c, nameIdx() + 3).trim().isNotEmpty
+            ? _cell(c, nameIdx() + 3).trim()
             : DateTime.now().toIso8601String();
         if (name.isEmpty) {
           pSkipped++;
           continue;
+        }
+        // منع تكرار رقم المريض الثابت.
+        if (code.isNotEmpty) {
+          final codeDup = await _db.findPatientByCode(code);
+          if (codeDup != null) {
+            if (oldId != 0) idRemap[oldId] = codeDup.id!;
+            pSkipped++;
+            continue;
+          }
         }
         final dup =
             await _db.findDuplicate(name: name, phone: phone);
@@ -219,7 +241,10 @@ class ExcelService {
           pSkipped++;
           continue;
         }
+        final effectiveCode =
+            code.isNotEmpty ? code : (oldId != 0 ? '$oldId' : '');
         final newId = await _db.insertPatient(PatientModel(
+          code: effectiveCode,
           name: name,
           age: age,
           phone: phone,

@@ -22,7 +22,7 @@ class ExamFormScreen extends StatefulWidget {
   final int? examId;
 
   /// تعبئة مسبقة لفحص جديد لمريض موجود (من شاشة السجل).
-  /// ينقل الاسم/العمر/الهاتف فقط، وتبقى خانات الفحص فارغة وID يدوي فارغ.
+  /// ينقل الاسم/العمر/الهاتف/رقم المريض، وتبقى خانات الفحص فارغة ورقم الفحص يدوي فارغ.
   final PatientModel? prefillPatient;
 
   const ExamFormScreen({
@@ -41,6 +41,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   final _nameCtrl = TextEditingController();
   final _ageCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
+  final _patientCodeCtrl = TextEditingController();
   final _idCtrl = TextEditingController();
   final _dateCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
@@ -60,7 +61,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
 
   /// هل الشاشة مفتوحة من داخل ملف مريض؟ (فحص جديد أو تعديل)
   /// في هذه الحالة بيانات المريض مقفلة والفحص ينتمي له،
-  /// وحقل ID يعني رقم الفحص/الإيصال فقط وليس رقم المريض.
+  /// وحقل رقم الفحص يعني رقم الإيصال/الزيارة فقط وليس رقم المريض.
   bool get _lockedToPatient =>
       widget.prefillPatient != null || widget.patientId != null;
 
@@ -77,25 +78,42 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     } else {
       _initManualValues();
     }
+    // عند الفتح برقم مريض داخلي فقط (تعديل فحص): اجلب رقم المريض الثابت.
+    if (_patientCodeCtrl.text.isEmpty && _patientId != null) {
+      _loadPatientCode();
+    }
     _nameCtrl.addListener(_refresh);
     _ageCtrl.addListener(_refresh);
+    _patientCodeCtrl.addListener(_refresh);
     _idCtrl.addListener(_refresh);
     for (final ctrl in _c.values) {
       ctrl.addListener(_refresh);
     }
   }
 
+  Future<void> _loadPatientCode() async {
+    final pid = _patientId;
+    if (pid == null) return;
+    try {
+      final p = await DatabaseHelper.instance.getPatientById(pid);
+      if (!mounted || p == null) return;
+      setState(() => _patientCodeCtrl.text = p.code);
+    } catch (_) {}
+  }
+
   void _loadPrefill(PatientModel p) {
     _nameCtrl.text = p.name;
     _ageCtrl.text = p.age;
     _phoneCtrl.text = p.phone;
-    _initManualValues();
+    _patientCodeCtrl.text = p.code;
+    _initManualValues(keepPatientCode: true);
   }
 
   void _loadInitial(EyeExamModel e) {
     _nameCtrl.text = e.patientName;
     _ageCtrl.text = e.age;
     _phoneCtrl.text = e.phone;
+    _patientCodeCtrl.text = e.patientCode;
     _idCtrl.text = e.id;
     _dateCtrl.text = e.date;
     _notesCtrl.text = e.notes;
@@ -165,16 +183,19 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   /// القيم الابتدائية للفحص الجديد: التاريخ فقط.
-  /// رقم الفحص (ID) يدوي وإجباري — لا يُولَّد تلقائياً.
-  void _initManualValues() {
+  /// رقم الفحص إجباري يدوي — لا يُولَّد تلقائياً.
+  /// رقم المريض (ID FOR SICK) إجباري أيضاً ويُحفظ في بيانات المريض.
+  void _initManualValues({bool keepPatientCode = false}) {
     _date = DateTime.now();
     _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
     _idCtrl.clear();
+    if (!keepPatientCode) _patientCodeCtrl.clear();
   }
 
   Future<void> _newReceipt() async {
     final hasData =
         _nameCtrl.text.trim().isNotEmpty ||
+        _patientCodeCtrl.text.trim().isNotEmpty ||
         _idCtrl.text.trim().isNotEmpty ||
         _c.values.any((e) => e.text.trim().isNotEmpty);
     if (hasData) {
@@ -199,12 +220,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     }
     setState(() {
       // في وضع المريض المقفل: نحتفظ ببيانات المريض وارتباطه،
-      // نمسح فقط خانات الفحص ورقم الفحص (ID) والتاريخ والملاحظات.
+      // نمسح فقط خانات الفحص ورقم الفحص والتاريخ والملاحظات.
       final keepPatient = _lockedToPatient;
       if (!keepPatient) {
         _nameCtrl.clear();
         _ageCtrl.clear();
         _phoneCtrl.clear();
+        _patientCodeCtrl.clear();
       }
       _notesCtrl.clear();
       _idCtrl.clear();
@@ -220,7 +242,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('فحص جديد — أدخل رقم الفحص (ID) يدوياً'),
+          content: Text('فحص جديد — أدخل ID FOR SICK ورقم الفحص يدوياً'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -401,7 +423,18 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     if (code.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('أدخل رقم الفحص (ID) يدوياً — الحقل إجباري'),
+          content: Text('أدخل رقم الفحص يدوياً — الحقل إجباري'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Color(0xFFB00020),
+        ),
+      );
+      return;
+    }
+    final patientCode = _patientCodeCtrl.text.trim();
+    if (patientCode.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أدخل ID FOR SICK (رقم المريض) — الحقل إجباري'),
           behavior: SnackBarBehavior.floating,
           backgroundColor: Color(0xFFB00020),
         ),
@@ -411,7 +444,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     setState(() => _saving = true);
     try {
       final db = DatabaseHelper.instance;
-      // منع تكرار رقم الفحص اليدوي (ID = code الفحص وليس رقم المريض).
+      // منع تكرار رقم الفحص اليدوي (code الفحص وليس رقم المريض).
       final existing = await db.findExamByCode(code);
       if (existing != null && existing.id != _examId) {
         if (mounted) {
@@ -427,6 +460,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         }
         return;
       }
+      // منع تكرار رقم المريض الثابت (ID FOR SICK) لمريض آخر.
+      final codeOwner = await db.findPatientByCode(patientCode);
       final phone = _phoneCtrl.text.trim();
       final now = DateTime.now().toIso8601String();
 
@@ -434,20 +469,79 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       var pid = _patientId;
       if (pid == null) {
         final dup = await db.findDuplicate(name: name, phone: phone);
-        pid =
-            dup?.id ??
-            await db.insertPatient(
+        if (dup != null) {
+          if (dup.code.isNotEmpty && dup.code != patientCode) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'هذا المريض مسجل برقم ${dup.code} — استخدم رقمه نفسه',
+                  ),
+                  backgroundColor: Colors.red.shade700,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
+            return;
+          }
+          pid = dup.id!;
+          // ترقية سجل قديم بلا رقم: احفظ الرقم الجديد فيه.
+          if (dup.code.isEmpty) {
+            await db.updatePatient(
               PatientModel(
+                id: dup.id,
+                code: patientCode,
                 name: name,
                 age: _ageCtrl.text.trim(),
                 phone: phone,
-                createdAt: now,
+                createdAt: dup.createdAt,
               ),
             );
+          }
+        } else {
+          if (codeOwner != null) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'رقم المريض "$patientCode" مستخدم للمريض "${codeOwner.name}" — أدخل رقماً مختلفاً',
+                  ),
+                  backgroundColor: Colors.red.shade700,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            }
+            return;
+          }
+          pid = await db.insertPatient(
+            PatientModel(
+              code: patientCode,
+              name: name,
+              age: _ageCtrl.text.trim(),
+              phone: phone,
+              createdAt: now,
+            ),
+          );
+        }
       } else {
+        if (codeOwner != null && codeOwner.id != pid) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'رقم المريض "$patientCode" مستخدم للمريض "${codeOwner.name}" — أدخل رقماً مختلفاً',
+                ),
+                backgroundColor: Colors.red.shade700,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          }
+          return;
+        }
         await db.updatePatient(
           PatientModel(
             id: pid,
+            code: patientCode,
             name: name,
             age: _ageCtrl.text.trim(),
             phone: phone,
@@ -497,7 +591,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('تم حفظ الفحص برقم $code للمريض $name'),
+            content: Text('تم حفظ فحص $code للمريض $name (ID $patientCode)'),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -562,6 +656,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       patientName: _nameCtrl.text.trim(),
       age: _ageCtrl.text.trim(),
       phone: _phoneCtrl.text.trim(),
+      patientCode: _patientCodeCtrl.text.trim(),
       id: _idCtrl.text.trim(),
       date: _dateCtrl.text.trim(),
       notes: _notesCtrl.text.trim(),
@@ -628,7 +723,17 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     if (_idCtrl.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('أدخل رقم الفحص (ID) يدوياً — الحقل إجباري'),
+          content: Text('أدخل رقم الفحص يدوياً — الحقل إجباري'),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Color(0xFFB00020),
+        ),
+      );
+      return;
+    }
+    if (_patientCodeCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أدخل ID FOR SICK (رقم المريض) — الحقل إجباري'),
           behavior: SnackBarBehavior.floating,
           backgroundColor: Color(0xFFB00020),
         ),
@@ -673,6 +778,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     _nameCtrl.dispose();
     _ageCtrl.dispose();
     _phoneCtrl.dispose();
+    _patientCodeCtrl.dispose();
     _idCtrl.dispose();
     _dateCtrl.dispose();
     _notesCtrl.dispose();
@@ -704,7 +810,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                       ? 'تعديل الفحص'
                       : 'فحص النظر'),
               const Text(
-                'ID = رقم الفحص/الإيصال (يدوي) — وليس رقم المريض',
+                'ID FOR SICK = رقم المريض الثابت • رقم الفحص لكل زيارة',
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w400,
@@ -893,7 +999,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                       children: [
                         _heroChip(
                           Icons.badge_outlined,
-                          _idCtrl.text.isEmpty ? 'ID …' : _idCtrl.text,
+                          _patientCodeCtrl.text.isEmpty
+                              ? 'ID FOR SICK …'
+                              : 'ID ${_patientCodeCtrl.text}',
+                        ),
+                        _heroChip(
+                          Icons.receipt_long_outlined,
+                          _idCtrl.text.isEmpty
+                              ? 'فحص …'
+                              : 'فحص ${_idCtrl.text}',
                         ),
                         InkWell(
                           onTap: _pickDate,
@@ -1050,15 +1164,40 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         prefixIcon: Icon(Icons.phone_outlined),
       ),
     );
+    final patientCodeField = TextField(
+      controller: _patientCodeCtrl,
+      readOnly: locked,
+      enabled: !locked,
+      autofocus: false,
+      keyboardType: TextInputType.text,
+      textInputAction: TextInputAction.next,
+      style: const TextStyle(fontWeight: FontWeight.w700),
+      decoration: InputDecoration(
+        labelText: 'ID FOR SICK *',
+        hintText: locked ? '' : 'رقم المريض الثابت',
+        prefixIcon:
+            Icon(locked ? Icons.lock_outline : Icons.badge_outlined),
+        errorText:
+            _patientCodeCtrl.text.trim().isEmpty ? 'إجباري' : null,
+        suffixIcon: !locked && _patientCodeCtrl.text.isNotEmpty
+            ? IconButton(
+                tooltip: 'مسح',
+                icon: const Icon(Icons.clear_rounded, size: 18),
+                onPressed: () =>
+                    setState(() => _patientCodeCtrl.clear()),
+              )
+            : null,
+      ),
+    );
     final idField = TextField(
       controller: _idCtrl,
       autofocus: locked,
       textInputAction: TextInputAction.next,
       style: const TextStyle(fontWeight: FontWeight.w700),
       decoration: InputDecoration(
-        labelText: 'رقم الفحص (ID) *',
-        hintText: 'أدخل رقم الفحص يدوياً',
-        prefixIcon: const Icon(Icons.badge_outlined),
+        labelText: 'رقم الفحص *',
+        hintText: 'رقم الإيصال/الزيارة',
+        prefixIcon: const Icon(Icons.receipt_long_outlined),
         errorText: _idCtrl.text.trim().isEmpty ? 'إجباري' : null,
         suffixIcon: _idCtrl.text.isNotEmpty
             ? IconButton(
@@ -1092,10 +1231,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     return _sectionCard(
       icon: Icons.person_outline_rounded,
       tint: AppTheme.primary,
-      title: locked ? 'المريض + رقم الفحص' : 'بيانات المريض',
+      title: locked ? 'المريض + أرقام الفحص' : 'بيانات المريض',
       subtitle: locked
-          ? 'الفحص ينتمي لهذا المريض — ID هو رقم الفحص فقط'
-          : 'الاسم والعمر ورقم الفحص والتاريخ',
+          ? 'الفحص ينتمي لهذا المريض — رقم الفحص لكل زيارة'
+          : 'الاسم والعمر وID FOR SICK ورقم الفحص والتاريخ',
       children: [
         nameField,
         gap,
@@ -1104,7 +1243,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         gap,
         LayoutBuilder(
           builder: (ctx, cons) {
-            // الهاتف سطر مستقل، ثم رقم الفحص + التاريخ.
+            // الهاتف سطر مستقل، ثم ID FOR SICK + رقم الفحص.
             if (cons.maxWidth < 560) {
               return Column(
                 children: [
@@ -1112,26 +1251,34 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                   gap,
                   Row(
                     children: [
-                      Expanded(child: idField),
+                      Expanded(child: patientCodeField),
                       const SizedBox(width: 10),
-                      Expanded(child: dateField),
+                      Expanded(child: idField),
                     ],
                   ),
                   gap,
-                  notesField,
+                  Row(
+                    children: [
+                      Expanded(child: dateField),
+                      const SizedBox(width: 10),
+                      Expanded(child: notesField),
+                    ],
+                  ),
                 ],
               );
             }
-            // شاشة عريضة: الهاتف سطر مستقل ثم ID والتاريخ والملاحظات.
+            // شاشة عريضة: الهاتف سطر مستقل ثم الرقمان والتاريخ والملاحظات.
             return Column(
               children: [
                 phoneField,
                 gap,
                 Row(
                   children: [
+                    Expanded(child: patientCodeField),
+                    const SizedBox(width: 10),
                     Expanded(child: idField),
                     const SizedBox(width: 10),
-                    SizedBox(width: 168, child: dateField),
+                    SizedBox(width: 150, child: dateField),
                     const SizedBox(width: 10),
                     Expanded(child: notesField),
                   ],

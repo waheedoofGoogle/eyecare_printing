@@ -7,6 +7,11 @@ class EyeExamModel {
   String patientName;
   String age;
   String phone;
+
+  /// رقم المريض الثابت (ID FOR SICK) — هو ما يُطبع في الـ PDF.
+  String patientCode;
+
+  /// رقم الفحص/الإيصال — للربط والأرشفة فقط، لا يُطبع.
   String id;
   String date;
   String notes;
@@ -40,6 +45,7 @@ class EyeExamModel {
     required this.patientName,
     required this.age,
     this.phone = '',
+    this.patientCode = '',
     required this.id,
     required this.date,
     this.notes = '',
@@ -81,6 +87,7 @@ class EyeExamModel {
     return EyeExamModel(
       patientName: '',
       age: '',
+      patientCode: '',
       id: id,
       date: date,
       refractionBeforeOD: refr(),
@@ -100,6 +107,7 @@ class EyeExamModel {
         'patientName': patientName,
         'age': age,
         'phone': phone,
+        'patientCode': patientCode,
         'id': id,
         'date': date,
         'notes': notes,
@@ -184,6 +192,7 @@ class EyeExamModel {
       patientName: (json['patientName'] ?? '') as String,
       age: (json['age'] ?? '') as String,
       phone: (json['phone'] ?? '') as String,
+      patientCode: (json['patientCode'] ?? '') as String,
       id: (json['id'] ?? '') as String,
       date: (json['date'] ?? '') as String,
       notes: (json['notes'] ?? '') as String,

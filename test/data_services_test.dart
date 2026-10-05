@@ -19,6 +19,7 @@ void main() {
   group('DatabaseHelper — CRUD', () {
     test('إضافة مريض ثم منع التكرار بالاسم والهاتف', () async {
       final id = await db.insertPatient(const PatientModel(
+        code: '101',
         name: 'أحمد محمد',
         age: '30',
         phone: '07711223344',
@@ -33,10 +34,17 @@ void main() {
 
       final other = await db.findDuplicate(name: 'أحمد محمد', phone: '');
       expect(other, isNull);
+
+      // رقم المريض الثابت قابل للبحث وفريد.
+      final byCode = await db.findPatientByCode('101');
+      expect(byCode?.name, 'أحمد محمد');
+      expect(await db.findPatientByCode('000'), isNull);
+      expect(await db.suggestNextPatientCode(), '102');
     });
 
-    test('البحث اللحظي بالاسم والهاتف', () async {
+    test('البحث اللحظي بالاسم والهاتف ورقم المريض', () async {
       await db.insertPatient(const PatientModel(
+        code: '102',
         name: 'سارة علي',
         age: '25',
         phone: '07800000001',
@@ -49,12 +57,16 @@ void main() {
       final byPhone = await db.searchPatients('07800000001');
       expect(byPhone, isNotEmpty);
 
+      final byCode = await db.searchPatients('102');
+      expect(byCode.any((p) => p.name == 'سارة علي'), isTrue);
+
       final none = await db.searchPatients('زززز');
       expect(none, isEmpty);
     });
 
     test('فحص جديد + قراءته + منع تكرار الكود', () async {
       final pid = await db.insertPatient(const PatientModel(
+        code: '103',
         name: 'خالد حسن',
         createdAt: '2026-10-01T12:00:00',
       ));
@@ -157,6 +169,7 @@ void main() {
     test('دورة كاملة: تصدير ثم مسح القاعدة ثم استيراد بدون تكرار',
         () async {
       final pid = await db.insertPatient(const PatientModel(
+        code: '104',
         name: 'مريم ناصر',
         age: '33',
         phone: '07700001122',

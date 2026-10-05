@@ -55,8 +55,13 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
     if (mounted) _refresh();
   }
 
-  /// حوار إضافة مريض جديد (اسم + عمر + هاتف).
+  /// حوار إضافة مريض جديد (ID FOR SICK + اسم + عمر + هاتف).
+  /// رقم المريض إجباري وفريد، مع اقتراح تلقائي لآخر رقم + 1.
   Future<void> _addPatient() async {
+    final suggested =
+        await DatabaseHelper.instance.suggestNextPatientCode();
+    if (!mounted) return;
+    final codeCtrl = TextEditingController(text: suggested);
     final nameCtrl = TextEditingController();
     final ageCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
@@ -72,8 +77,19 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
-                controller: nameCtrl,
+                controller: codeCtrl,
                 autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'ID FOR SICK *',
+                  hintText: 'رقم المريض الثابت',
+                  prefixIcon: Icon(Icons.badge_outlined),
+                ),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'أدخل رقم المريض' : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: nameCtrl,
                 decoration: const InputDecoration(
                   labelText: 'اسم المريض *',
                   hintText: 'مثال: محمد أحمد',
@@ -116,6 +132,7 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
               Navigator.pop(
                 ctx,
                 PatientModel(
+                  code: codeCtrl.text.trim(),
                   name: nameCtrl.text.trim(),
                   age: ageCtrl.text.trim(),
                   phone: phoneCtrl.text.trim(),
@@ -131,6 +148,19 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
 
     if (result == null) return;
     try {
+      // منع تكرار رقم المريض الثابت.
+      final codeDup =
+          await DatabaseHelper.instance.findPatientByCode(result.code);
+      if (!mounted) return;
+      if (codeDup != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(
+                  'رقم المريض "${result.code}" مستخدم للمريض "${codeDup.name}"')),
+        );
+        await _openPatient(codeDup);
+        return;
+      }
       // منع التكرار بنفس الاسم والهاتف.
       final dup = await DatabaseHelper.instance
           .findDuplicate(name: result.name, phone: result.phone);
@@ -325,8 +355,8 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                   child: TextField(
                     controller: _searchCtrl,
                     decoration: InputDecoration(
-                      labelText: 'بحث: الاسم، الهاتف، رقم المريض',
-                      hintText: 'مثال: أحمد، 0771',
+                      labelText: 'بحث: ID FOR SICK، الاسم، الهاتف',
+                      hintText: 'مثال: 5، أحمد، 0771',
                       prefixIcon: const Icon(Icons.search_rounded),
                       suffixIcon: _searchCtrl.text.isNotEmpty
                           ? IconButton(
@@ -389,7 +419,11 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
               _miniChip(Icons.phone_outlined, p.phone),
             if (p.age.isNotEmpty)
               _miniChip(Icons.cake_outlined, 'العمر ${p.age}'),
-            _miniChip(Icons.badge_outlined, 'مريض #${p.id}'),
+            _miniChip(
+                Icons.badge_outlined,
+                p.code.isNotEmpty
+                    ? 'ID FOR SICK ${p.code}'
+                    : 'مريض #${p.id}'),
           ],
         ),
         trailing: Row(
