@@ -308,14 +308,15 @@ class ReceiptPdfService {
   }
 
   // ══════════ Table 3: Best Correction (أسفل يسار) ══════════
-  // عمود واحد مدمج "VA ⇒ BcVA": خانتا إدخال، خلية طباعة واحدة.
+  // عمود واحد مدمج "VA => BcVA": خانتا إدخال، خلية طباعة واحدة.
+  // ملاحظة: نستخدم => ASCII لأن خط Cairo لا يحوي glyph السهم ⇒.
   static String _vaBcva(Map<String, String> m) {
     final va = _v(m, 'VA');
     final bcva = _v(m, 'BcVA').isNotEmpty ? _v(m, 'BcVA') : _v(m, 'CVA');
     if (va.isEmpty && bcva.isEmpty) return '';
     if (va.isEmpty) return bcva;
     if (bcva.isEmpty) return va;
-    return '$va ⇒ $bcva';
+    return '$va => $bcva';
   }
 
   static pw.Widget _bestCorrectionTable(EyeExamModel d, _Fonts fonts) {
@@ -326,7 +327,7 @@ class ReceiptPdfService {
         pw.SizedBox(height: 2),
         _styledTable(
           fonts: fonts,
-          headers: const ['OD/OS', 'VA⇒BcVA', 'SPH', 'CyL', 'Axis'],
+          headers: const ['OD/OS', 'VA=>BcVA', 'SPH', 'CyL', 'Axis'],
           rows: [
             [
               'OD',
