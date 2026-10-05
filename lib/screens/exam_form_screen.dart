@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -75,8 +76,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       _loadInitial(widget.initialExam!);
     } else if (widget.prefillPatient != null) {
       _loadPrefill(widget.prefillPatient!);
+      _ensureUniqueExamCode();
     } else {
       _initManualValues();
+      _ensureUniqueExamCode();
     }
     // عند الفتح برقم مريض داخلي فقط (تعديل فحص): اجلب رقم المريض الثابت.
     if (_patientCodeCtrl.text.isEmpty && _patientId != null) {
@@ -182,14 +185,46 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     }
   }
 
-  /// القيم الابتدائية للفحص الجديد: التاريخ فقط.
-  /// رقم الفحص إجباري يدوي — لا يُولَّد تلقائياً.
+  /// القيم الابتدائية للفحص الجديد: التاريخ + رقم فحص عشوائي قابل للتعديل.
   /// رقم المريض (ID FOR SICK) إجباري أيضاً ويُحفظ في بيانات المريض.
   void _initManualValues({bool keepPatientCode = false}) {
     _date = DateTime.now();
     _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
-    _idCtrl.clear();
+    _idCtrl.text = _randomExamCode();
     if (!keepPatientCode) _patientCodeCtrl.clear();
+  }
+
+  /// رقم فحص عشوائي من 6 أرقام — قابل للتعديل يدوياً.
+  String _randomExamCode() {
+    final r = math.Random();
+    return (100000 + r.nextInt(900000)).toString();
+  }
+
+  /// يتأكد أن الرقم العشوائي غير مستخدم مسبقاً، ويعيد التوليد عند التكرار.
+  Future<void> _ensureUniqueExamCode() async {
+    if (_examId != null) return; // تعديل فحص موجود: لا تغيّر رقمه.
+    for (var i = 0; i < 5; i++) {
+      final code = _idCtrl.text.trim();
+      if (code.isEmpty) {
+        _idCtrl.text = _randomExamCode();
+        continue;
+      }
+      try {
+        final exists =
+            await DatabaseHelper.instance.findExamByCode(code);
+        if (exists == null) break;
+        _idCtrl.text = _randomExamCode();
+      } catch (_) {
+        break;
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// زر النرد: توليد رقم عشوائي جديد للحقل (يبقى قابلاً للتعديل اليدوي).
+  Future<void> _regenerateExamCode() async {
+    setState(() => _idCtrl.text = _randomExamCode());
+    await _ensureUniqueExamCode();
   }
 
   Future<void> _newReceipt() async {
@@ -229,7 +264,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         _patientCodeCtrl.clear();
       }
       _notesCtrl.clear();
-      _idCtrl.clear();
+      _idCtrl.text = _randomExamCode();
       for (final ctrl in _c.values) {
         ctrl.clear();
       }
@@ -239,10 +274,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       _date = DateTime.now();
       _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
     });
+    _ensureUniqueExamCode();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('فحص جديد — أدخل ID FOR SICK ورقم الفحص يدوياً'),
+          content: Text('فحص جديد — تم توليد رقم فحص عشوائي (قابل للتعديل)'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -1192,20 +1228,34 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     final idField = TextField(
       controller: _idCtrl,
       autofocus: locked,
+      keyboardType: TextInputType.number,
       textInputAction: TextInputAction.next,
       style: const TextStyle(fontWeight: FontWeight.w700),
       decoration: InputDecoration(
         labelText: 'رقم الفحص *',
-        hintText: 'رقم الإيصال/الزيارة',
+        hintText: 'رقم عشوائي — يمكن تعديله',
         prefixIcon: const Icon(Icons.receipt_long_outlined),
         errorText: _idCtrl.text.trim().isEmpty ? 'إجباري' : null,
-        suffixIcon: _idCtrl.text.isNotEmpty
-            ? IconButton(
-                tooltip: 'مسح',
-                icon: const Icon(Icons.clear_rounded, size: 18),
-                onPressed: () => setState(() => _idCtrl.clear()),
-              )
-            : null,
+        suffixIcon: SizedBox(
+          width: 96,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: 'توليد رقم عشوائي جديد',
+                icon: const Icon(Icons.casino_outlined, size: 20),
+                onPressed: _regenerateExamCode,
+              ),
+              if (_idCtrl.text.isNotEmpty)
+                IconButton(
+                  tooltip: 'مسح',
+                  icon: const Icon(Icons.clear_rounded, size: 18),
+                  onPressed: () => setState(() => _idCtrl.clear()),
+                ),
+            ],
+          ),
+        ),
       ),
     );
     final dateField = TextField(
