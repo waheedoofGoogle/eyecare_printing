@@ -168,137 +168,16 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
   Future<void> _editPatient() async {
     final p = _patient;
     if (p == null) return;
-    final codeCtrl = TextEditingController(text: p.code);
-    final nameCtrl = TextEditingController(text: p.name);
-    final ageCtrl = TextEditingController(text: p.age);
-    final phoneCtrl = TextEditingController(text: p.phone);
-    final codeFocus = FocusNode();
-    final nameFocus = FocusNode();
-    final ageFocus = FocusNode();
-    final phoneFocus = FocusNode();
-    final formKey = GlobalKey<FormState>();
-    void disposeAll() {
-      // التأخير يتم عند الاستدعاء — هنا فقط تحرير آمن.
-      try {
-        codeCtrl.dispose();
-      } catch (_) {}
-      try {
-        nameCtrl.dispose();
-      } catch (_) {}
-      try {
-        ageCtrl.dispose();
-      } catch (_) {}
-      try {
-        phoneCtrl.dispose();
-      } catch (_) {}
-      try {
-        codeFocus.dispose();
-      } catch (_) {}
-      try {
-        nameFocus.dispose();
-      } catch (_) {}
-      try {
-        ageFocus.dispose();
-      } catch (_) {}
-      try {
-        phoneFocus.dispose();
-      } catch (_) {}
-    }
-
-    void submit(BuildContext ctx) {
-      if (!(formKey.currentState?.validate() ?? false)) return;
-      // إزالة الفوكس قبل pop حتى لا يبقى FocusNode مرتبطاً أثناء أنيميشن الإغلاق.
-      FocusScope.of(ctx).unfocus();
-      Navigator.pop(ctx, <String, String>{
-        'code': codeCtrl.text.trim(),
-        'name': nameCtrl.text.trim(),
-        'age': ageCtrl.text.trim(),
-        'phone': phoneCtrl.text.trim(),
-      });
-    }
 
     final result = await showDialog<Map<String, String>>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('تعديل بيانات المريض'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: codeCtrl,
-                  focusNode: codeFocus,
-                  autofocus: true,
-                  textInputAction: TextInputAction.next,
-                  onFieldSubmitted: (_) => nameFocus.requestFocus(),
-                  decoration: const InputDecoration(
-                    labelText: 'ID FOR SICK *',
-                    hintText: 'رقم المريض الثابت',
-                  ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'أدخل رقم المريض'
-                      : null,
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: nameCtrl,
-                  focusNode: nameFocus,
-                  textInputAction: TextInputAction.next,
-                  onFieldSubmitted: (_) => ageFocus.requestFocus(),
-                  decoration: const InputDecoration(labelText: 'الاسم *'),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: ageCtrl,
-                  focusNode: ageFocus,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.next,
-                  onFieldSubmitted: (_) => phoneFocus.requestFocus(),
-                  decoration: const InputDecoration(
-                    labelText: 'العمر (سنوات)',
-                    hintText: 'مثال: 30',
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: phoneCtrl,
-                  focusNode: phoneFocus,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    signed: false,
-                  ),
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => submit(ctx),
-                  decoration: const InputDecoration(labelText: 'الهاتف'),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              FocusScope.of(ctx).unfocus();
-              Navigator.pop(ctx);
-            },
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(onPressed: () => submit(ctx), child: const Text('حفظ')),
-        ],
-      ),
+      builder: (_) => _EditPatientDialog(patient: p),
     );
-    // انسخ القيم أولاً، ثم أجل dispose لما بعد انتهاء أنيميشن إغلاق
-    // الديالوج — التخلص الفوري أثناء الـ pop-reverse هو سبب
-    // `'attached': is not true`، والقراءة بعد dispose سبب ثانٍ.
-    final newCode = (result?['code'] ?? '').trim();
-    final newName = (result?['name'] ?? '').trim();
-    final newAge = (result?['age'] ?? '').trim();
-    final newPhone = (result?['phone'] ?? '').trim();
-    Future.delayed(const Duration(milliseconds: 300), disposeAll);
     if (result == null) return;
+    final newCode = (result['code'] ?? '').trim();
+    final newName = (result['name'] ?? '').trim();
+    final newAge = (result['age'] ?? '').trim();
+    final newPhone = (result['phone'] ?? '').trim();
     try {
       // منع تكرار رقم المريض الثابت لمريض آخر.
       final owner = await DatabaseHelper.instance.findPatientByCode(newCode);
@@ -646,6 +525,147 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// ديالوج تعديل بيانات المريض.
+///
+/// يملك الـ Controllers والـ FocusNodes الخاصة به ويتخلص منها في [dispose]
+/// الخاص به — أي بعد انتهاء أنيميشن إغلاق الديالوج وخروج حقول الإدخال من
+/// الشجرة. هذا يمنع خطأ `A FocusNode was used after being disposed` الذي
+/// كان يحدث عند إنشائها في `_editPatient` والتخلص منها فور رجوع
+/// `showDialog` (أو حتى بتأخير 300ms غير مضمون) بينما الديالوج ما زال
+/// يُعاد بناؤه أثناء الـ pop-reverse animation.
+class _EditPatientDialog extends StatefulWidget {
+  final PatientModel patient;
+
+  const _EditPatientDialog({required this.patient});
+
+  @override
+  State<_EditPatientDialog> createState() => _EditPatientDialogState();
+}
+
+class _EditPatientDialogState extends State<_EditPatientDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _codeCtrl;
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _ageCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final FocusNode _codeFocus;
+  late final FocusNode _nameFocus;
+  late final FocusNode _ageFocus;
+  late final FocusNode _phoneFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    _codeCtrl = TextEditingController(text: widget.patient.code);
+    _nameCtrl = TextEditingController(text: widget.patient.name);
+    _ageCtrl = TextEditingController(text: widget.patient.age);
+    _phoneCtrl = TextEditingController(text: widget.patient.phone);
+    _codeFocus = FocusNode();
+    _nameFocus = FocusNode();
+    _ageFocus = FocusNode();
+    _phoneFocus = FocusNode();
+  }
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    _nameCtrl.dispose();
+    _ageCtrl.dispose();
+    _phoneCtrl.dispose();
+    _codeFocus.dispose();
+    _nameFocus.dispose();
+    _ageFocus.dispose();
+    _phoneFocus.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    // إزالة الفوكس قبل الـ pop حتى لا يبقى أي FocusNode مرتبطاً أثناء
+    // أنيميشن الإغلاق.
+    FocusScope.of(context).unfocus();
+    Navigator.pop(context, <String, String>{
+      'code': _codeCtrl.text.trim(),
+      'name': _nameCtrl.text.trim(),
+      'age': _ageCtrl.text.trim(),
+      'phone': _phoneCtrl.text.trim(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('تعديل بيانات المريض'),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _codeCtrl,
+                focusNode: _codeFocus,
+                autofocus: true,
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => _nameFocus.requestFocus(),
+                decoration: const InputDecoration(
+                  labelText: 'ID FOR SICK *',
+                  hintText: 'رقم المريض الثابت',
+                ),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'أدخل رقم المريض' : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _nameCtrl,
+                focusNode: _nameFocus,
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => _ageFocus.requestFocus(),
+                decoration: const InputDecoration(labelText: 'الاسم *'),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _ageCtrl,
+                focusNode: _ageFocus,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => _phoneFocus.requestFocus(),
+                decoration: const InputDecoration(
+                  labelText: 'العمر (سنوات)',
+                  hintText: 'مثال: 30',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _phoneCtrl,
+                focusNode: _phoneFocus,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: false,
+                ),
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(labelText: 'الهاتف'),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.pop(context);
+          },
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('حفظ')),
+      ],
     );
   }
 }
