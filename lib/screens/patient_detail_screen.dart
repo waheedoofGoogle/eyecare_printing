@@ -177,12 +177,47 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
     final ageFocus = FocusNode();
     final phoneFocus = FocusNode();
     final formKey = GlobalKey<FormState>();
-    void submit(BuildContext ctx) {
-      if (!(formKey.currentState?.validate() ?? false)) return;
-      Navigator.pop(ctx, true);
+    void disposeAll() {
+      // التأخير يتم عند الاستدعاء — هنا فقط تحرير آمن.
+      try {
+        codeCtrl.dispose();
+      } catch (_) {}
+      try {
+        nameCtrl.dispose();
+      } catch (_) {}
+      try {
+        ageCtrl.dispose();
+      } catch (_) {}
+      try {
+        phoneCtrl.dispose();
+      } catch (_) {}
+      try {
+        codeFocus.dispose();
+      } catch (_) {}
+      try {
+        nameFocus.dispose();
+      } catch (_) {}
+      try {
+        ageFocus.dispose();
+      } catch (_) {}
+      try {
+        phoneFocus.dispose();
+      } catch (_) {}
     }
 
-    final ok = await showDialog<bool>(
+    void submit(BuildContext ctx) {
+      if (!(formKey.currentState?.validate() ?? false)) return;
+      // إزالة الفوكس قبل pop حتى لا يبقى FocusNode مرتبطاً أثناء أنيميشن الإغلاق.
+      FocusScope.of(ctx).unfocus();
+      Navigator.pop(ctx, <String, String>{
+        'code': codeCtrl.text.trim(),
+        'name': nameCtrl.text.trim(),
+        'age': ageCtrl.text.trim(),
+        'phone': phoneCtrl.text.trim(),
+      });
+    }
+
+    final result = await showDialog<Map<String, String>>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تعديل بيانات المريض'),
@@ -245,24 +280,26 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () {
+              FocusScope.of(ctx).unfocus();
+              Navigator.pop(ctx);
+            },
             child: const Text('إلغاء'),
           ),
           FilledButton(onPressed: () => submit(ctx), child: const Text('حفظ')),
         ],
       ),
     );
-    codeCtrl.dispose();
-    nameCtrl.dispose();
-    ageCtrl.dispose();
-    phoneCtrl.dispose();
-    codeFocus.dispose();
-    nameFocus.dispose();
-    ageFocus.dispose();
-    phoneFocus.dispose();
-    if (ok != true) return;
+    // انسخ القيم أولاً، ثم أجل dispose لما بعد انتهاء أنيميشن إغلاق
+    // الديالوج — التخلص الفوري أثناء الـ pop-reverse هو سبب
+    // `'attached': is not true`، والقراءة بعد dispose سبب ثانٍ.
+    final newCode = (result?['code'] ?? '').trim();
+    final newName = (result?['name'] ?? '').trim();
+    final newAge = (result?['age'] ?? '').trim();
+    final newPhone = (result?['phone'] ?? '').trim();
+    Future.delayed(const Duration(milliseconds: 300), disposeAll);
+    if (result == null) return;
     try {
-      final newCode = codeCtrl.text.trim();
       // منع تكرار رقم المريض الثابت لمريض آخر.
       final owner = await DatabaseHelper.instance.findPatientByCode(newCode);
       if (owner != null && owner.id != p.id) {
@@ -281,9 +318,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
         PatientModel(
           id: p.id,
           code: newCode,
-          name: nameCtrl.text.trim(),
-          age: ageCtrl.text.trim(),
-          phone: phoneCtrl.text.trim(),
+          name: newName,
+          age: newAge,
+          phone: newPhone,
           createdAt: p.createdAt,
         ),
       );
