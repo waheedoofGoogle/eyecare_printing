@@ -28,7 +28,8 @@ enum PrintPosition {
 ///  - خط فاصل رفيع أسفل المحتوى.
 class ReceiptPdfService {
   static const _black = PdfColors.black;
-  static const _headerGrey = PdfColors.grey200;
+  static const _headerGrey = PdfColors.grey300;
+  static const _firstColGrey = PdfColors.grey200;
   static const _centerBlue = PdfColors.blue;
 
   /// قياس نصف A5: العرض 148مم والارتفاع 105مم (نصف ارتفاع A5).
@@ -193,17 +194,32 @@ class ReceiptPdfService {
       textDirection: pw.TextDirection.rtl,
       child: pw.Row(
         children: [
-          // يمين الصفحة (أول عنصر في RTL): اسم المريض — يتمدد لملء المساحة
+          // يمين الصفحة (أول عنصر في RTL): اسم المريض
           pw.Expanded(
+            flex: 4,
             child: pw.Text(
               'اسم المريض : ${d.patientName}',
               style: nameStyle,
             ),
           ),
-          pw.SizedBox(width: 4),
-          pw.Text('العمر : ${d.age}', style: infoStyle),
-          pw.SizedBox(width: 4),
-          pw.Text('DATE : ${d.date}', style: infoStyle),
+          // الوسط تماماً: العمر موسّط
+          pw.Expanded(
+            flex: 2,
+            child: pw.Text(
+              'العمر : ${d.age}',
+              style: infoStyle,
+              textAlign: pw.TextAlign.center,
+            ),
+          ),
+          // يسار الصفحة: التاريخ
+          pw.Expanded(
+            flex: 3,
+            child: pw.Text(
+              'DATE : ${d.date}',
+              style: infoStyle,
+              textAlign: pw.TextAlign.left,
+            ),
+          ),
         ],
       ),
     );
@@ -390,7 +406,8 @@ class ReceiptPdfService {
     );
   }
 
-  /// جدول بحدود سوداء نظيفة، ترويسة رمادية، ونصوص موسّطة.
+  /// جدول بحدود سوداء نظيفة، ترويسة فضية، والعمود الأول (العناوين)
+  /// بخلفية فضية أخف، ونصوص موسّطة.
   /// ملاحظة: لا نستخدم FlexColumnWidth هنا — ثبُت بالتجربة أن أكثر من
   /// جدول Flex في عمود واحد يجعل صف الجداول الثاني ينهار لارتفاع صفري
   /// ويختفي من الصفحة. التوزيع الافتراضي يملأ العرض المتاح بشكل سليم.
@@ -399,18 +416,25 @@ class ReceiptPdfService {
     required List<String> headers,
     required List<List<String>> rows,
   }) {
-    pw.Widget cell(String text, {bool header = false}) {
+    pw.Widget cell(String text, {bool header = false, bool firstCol = false}) {
+      PdfColor? bg;
+      if (header) {
+        bg = _headerGrey;
+      } else if (firstCol) {
+        bg = _firstColGrey;
+      }
+      final bold = header || firstCol;
       return pw.Container(
         alignment: pw.Alignment.center,
         padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 1),
-        color: header ? _headerGrey : null,
+        color: bg,
         child: pw.Text(
           text,
           textAlign: pw.TextAlign.center,
           style: _style(
             fonts,
             fontSize: header ? 7 : 6.5,
-            bold: header,
+            bold: bold,
           ),
         ),
       );
@@ -421,7 +445,12 @@ class ReceiptPdfService {
       children: [
         pw.TableRow(children: [for (final h in headers) cell(h, header: true)]),
         for (final row in rows)
-          pw.TableRow(children: [for (final c in row) cell(c)]),
+          pw.TableRow(
+            children: [
+              for (var i = 0; i < row.length; i++)
+                cell(row[i], firstCol: i == 0),
+            ],
+          ),
       ],
     );
   }
