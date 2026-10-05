@@ -172,7 +172,16 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
     final nameCtrl = TextEditingController(text: p.name);
     final ageCtrl = TextEditingController(text: p.age);
     final phoneCtrl = TextEditingController(text: p.phone);
+    final codeFocus = FocusNode();
+    final nameFocus = FocusNode();
+    final ageFocus = FocusNode();
+    final phoneFocus = FocusNode();
     final formKey = GlobalKey<FormState>();
+    void submit(BuildContext ctx) {
+      if (!(formKey.currentState?.validate() ?? false)) return;
+      Navigator.pop(ctx, true);
+    }
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -185,6 +194,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               children: [
                 TextFormField(
                   controller: codeCtrl,
+                  focusNode: codeFocus,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => nameFocus.requestFocus(),
                   decoration: const InputDecoration(
                     labelText: 'ID FOR SICK *',
                     hintText: 'رقم المريض الثابت',
@@ -196,6 +209,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: nameCtrl,
+                  focusNode: nameFocus,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => ageFocus.requestFocus(),
                   decoration: const InputDecoration(labelText: 'الاسم *'),
                   validator: (v) =>
                       (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
@@ -203,7 +219,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: ageCtrl,
+                  focusNode: ageFocus,
                   keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => phoneFocus.requestFocus(),
                   decoration: const InputDecoration(
                     labelText: 'العمر (سنوات)',
                     hintText: 'مثال: 30',
@@ -212,9 +231,12 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: phoneCtrl,
+                  focusNode: phoneFocus,
                   keyboardType: const TextInputType.numberWithOptions(
                     signed: false,
                   ),
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => submit(ctx),
                   decoration: const InputDecoration(labelText: 'الهاتف'),
                 ),
               ],
@@ -226,16 +248,18 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             onPressed: () => Navigator.pop(ctx, false),
             child: const Text('إلغاء'),
           ),
-          FilledButton(
-            onPressed: () {
-              if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.pop(ctx, true);
-            },
-            child: const Text('حفظ'),
-          ),
+          FilledButton(onPressed: () => submit(ctx), child: const Text('حفظ')),
         ],
       ),
     );
+    codeCtrl.dispose();
+    nameCtrl.dispose();
+    ageCtrl.dispose();
+    phoneCtrl.dispose();
+    codeFocus.dispose();
+    nameFocus.dispose();
+    ageFocus.dispose();
+    phoneFocus.dispose();
     if (ok != true) return;
     try {
       final newCode = codeCtrl.text.trim();

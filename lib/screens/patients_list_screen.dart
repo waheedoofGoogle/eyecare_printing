@@ -66,7 +66,24 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
     final nameCtrl = TextEditingController();
     final ageCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final codeFocus = FocusNode();
+    final nameFocus = FocusNode();
+    final ageFocus = FocusNode();
+    final phoneFocus = FocusNode();
     final formKey = GlobalKey<FormState>();
+    void submit(BuildContext ctx) {
+      if (!(formKey.currentState?.validate() ?? false)) return;
+      Navigator.pop(
+        ctx,
+        PatientModel(
+          code: codeCtrl.text.trim(),
+          name: nameCtrl.text.trim(),
+          age: ageCtrl.text.trim(),
+          phone: phoneCtrl.text.trim(),
+          createdAt: DateTime.now().toIso8601String(),
+        ),
+      );
+    }
 
     final result = await showDialog<PatientModel>(
       context: context,
@@ -80,7 +97,10 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
               children: [
                 TextFormField(
                   controller: codeCtrl,
+                  focusNode: codeFocus,
                   autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => nameFocus.requestFocus(),
                   decoration: const InputDecoration(
                     labelText: 'ID FOR SICK *',
                     hintText: 'رقم المريض الثابت',
@@ -93,6 +113,9 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: nameCtrl,
+                  focusNode: nameFocus,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => ageFocus.requestFocus(),
                   decoration: const InputDecoration(
                     labelText: 'اسم المريض *',
                     hintText: 'مثال: محمد أحمد',
@@ -104,7 +127,10 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: ageCtrl,
+                  focusNode: ageFocus,
                   keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  onFieldSubmitted: (_) => phoneFocus.requestFocus(),
                   decoration: const InputDecoration(
                     labelText: 'العمر (سنوات)',
                     hintText: 'مثال: 30',
@@ -114,9 +140,12 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                 const SizedBox(height: 10),
                 TextFormField(
                   controller: phoneCtrl,
+                  focusNode: phoneFocus,
                   keyboardType: const TextInputType.numberWithOptions(
                     signed: false,
                   ),
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => submit(ctx),
                   decoration: const InputDecoration(
                     labelText: 'الهاتف',
                     prefixIcon: Icon(Icons.phone_outlined),
@@ -131,25 +160,18 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
             onPressed: () => Navigator.pop(ctx),
             child: const Text('إلغاء'),
           ),
-          FilledButton(
-            onPressed: () {
-              if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.pop(
-                ctx,
-                PatientModel(
-                  code: codeCtrl.text.trim(),
-                  name: nameCtrl.text.trim(),
-                  age: ageCtrl.text.trim(),
-                  phone: phoneCtrl.text.trim(),
-                  createdAt: DateTime.now().toIso8601String(),
-                ),
-              );
-            },
-            child: const Text('حفظ'),
-          ),
+          FilledButton(onPressed: () => submit(ctx), child: const Text('حفظ')),
         ],
       ),
     );
+    codeCtrl.dispose();
+    nameCtrl.dispose();
+    ageCtrl.dispose();
+    phoneCtrl.dispose();
+    codeFocus.dispose();
+    nameFocus.dispose();
+    ageFocus.dispose();
+    phoneFocus.dispose();
 
     if (result == null) return;
     try {
