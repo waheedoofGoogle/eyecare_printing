@@ -10,7 +10,7 @@ typedef _Fonts = ({pw.Font cairo, pw.Font noto});
 
 /// موضع التقرير على ورقة A5 الكاملة (148مم × 210مم).
 /// التقرير نفسه بحجم نصف A5، والموضع يحدد إن كان في الأعلى أو الأسفل
-/// مع ترك النصف الآخر فارغاً وخط قص فاصل.
+/// مع ترك النصف الآخر فارغاً.
 enum PrintPosition {
   top,
   bottom;
@@ -21,8 +21,8 @@ enum PrintPosition {
 /// التقرير نفسه بحجم نصف A5، ويُطبع في القسم العلوي أو السفلي حسب الاختيار.
 ///
 /// التخطيط (شبكة 2×2):
-///  - أعلى يمين: اسم المريض / أعلى يسار: العمر
-///  - أعلى يسار: Refraction Result | أعلى يمين: Keratom Result
+///  - سطر واحد: اسم المريض + العمر + ID + التاريخ (بدون تكرار في الجداول)
+///  - أعلى يسار: Refraction Result | أعلى يمين: Keratometry Result
 ///  - أسفل يسار: Best Correction | أسفل يمين: Auto lens meter
 ///  - خط فاصل رفيع أسفل المحتوى.
 class ReceiptPdfService {
@@ -93,25 +93,18 @@ class ReceiptPdfService {
   }
 
   /// صفحة A5 كاملة: التقرير (نصف A5) في الأعلى أو الأسفل،
-  /// والنصف الآخر فارغ مع خط قص متقطع فاصل.
+  /// والنصف الآخر فارغ.
   static pw.Widget _buildA5Page(
     EyeExamModel data,
     _Fonts fonts,
     PrintPosition position,
   ) {
     final report = _buildHalfA5Report(data, fonts);
-    final cutHint = pw.Text(
-      '✂ - - - - - - - - - - - - - - - - - - - - قص هنا - - - - - - - - - - - - - - - - - - - -',
-      textAlign: pw.TextAlign.center,
-      style: const pw.TextStyle(fontSize: 6, color: PdfColors.grey600),
-    );
     if (position == PrintPosition.top) {
       return pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
           report,
-          pw.SizedBox(height: 8),
-          cutHint,
           pw.Spacer(),
         ],
       );
@@ -120,8 +113,6 @@ class ReceiptPdfService {
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
         pw.Spacer(),
-        cutHint,
-        pw.SizedBox(height: 8),
         report,
       ],
     );
@@ -145,11 +136,11 @@ class ReceiptPdfService {
           _centerName(fonts),
           pw.SizedBox(height: 3),
 
-          // ── الترويسة: اسم المريض (يمين) + العمر (يسار) ──
+          // ── الترويسة: سطر واحد (اسم + عمر + ID + تاريخ) ──
           _patientHeader(data, fonts),
           pw.SizedBox(height: 3),
 
-          // ── الصف العلوي: Refraction (يسار) + Keratom (يمين) ──
+          // ── الصف العلوي: Refraction (يسار) + Keratometry (يمين) ──
           pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
@@ -192,23 +183,27 @@ class ReceiptPdfService {
     );
   }
 
-  // ══════════ الترويسة ══════════
+  // ══════════ الترويسة: سطر واحد (اسم + عمر + ID + تاريخ) ══════════
   static pw.Widget _patientHeader(EyeExamModel d, _Fonts fonts) {
-    final nameStyle = pw.TextStyle(font: fonts.noto, fontSize: 8);
-    final ageStyle = _style(fonts, fontSize: 7.5);
+    final nameStyle = pw.TextStyle(font: fonts.noto, fontSize: 7.5);
+    final infoStyle = _style(fonts, fontSize: 7);
     return pw.Directionality(
       textDirection: pw.TextDirection.rtl,
       child: pw.Row(
         children: [
-          // يمين الصفحة (أول عنصر في RTL): اسم المريض
+          // يمين الصفحة (أول عنصر في RTL): اسم المريض — يتمدد لملء المساحة
           pw.Expanded(
             child: pw.Text(
               'اسم المريض : ${d.patientName}',
               style: nameStyle,
             ),
           ),
-          // يسار/وسط الصفحة: العمر
-          pw.Text('العمر : ${d.age}', style: ageStyle),
+          pw.SizedBox(width: 4),
+          pw.Text('العمر : ${d.age}', style: infoStyle),
+          pw.SizedBox(width: 4),
+          pw.Text('ID : ${d.id}', style: infoStyle),
+          pw.SizedBox(width: 4),
+          pw.Text('DATE : ${d.date}', style: infoStyle),
         ],
       ),
     );
@@ -220,8 +215,6 @@ class ReceiptPdfService {
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
         _tableTitle('Refraction Result', fonts),
-        pw.SizedBox(height: 2),
-        _idDateRow(d, fonts),
         pw.SizedBox(height: 2),
         _styledTable(
           fonts: fonts,
@@ -261,14 +254,12 @@ class ReceiptPdfService {
     );
   }
 
-  // ══════════ Table 2: Keratom Result (أعلى يمين) ══════════
+  // ══════════ Table 2: Keratometry Result (أعلى يمين) ══════════
   static pw.Widget _keratomTable(EyeExamModel d, _Fonts fonts) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
       children: [
-        _tableTitle('Keratom Result', fonts),
-        pw.SizedBox(height: 2),
-        _idDateRow(d, fonts),
+        _tableTitle('Keratometry Result', fonts),
         pw.SizedBox(height: 2),
         _styledTable(
           fonts: fonts,
@@ -354,8 +345,6 @@ class ReceiptPdfService {
       children: [
         _tableTitle('Auto lens meter', fonts),
         pw.SizedBox(height: 2),
-        _idDateRow(d, fonts),
-        pw.SizedBox(height: 2),
         _styledTable(
           fonts: fonts,
           headers: const ['OD/OS', 'SPH', 'CyL', 'Axis', 'ADD'],
@@ -387,22 +376,6 @@ class ReceiptPdfService {
       text,
       textAlign: pw.TextAlign.center,
       style: _style(fonts, fontSize: 9, bold: true),
-    );
-  }
-
-  static pw.Widget _idDateRow(EyeExamModel d, _Fonts fonts) {
-    final s = _style(fonts, fontSize: 6);
-    return pw.Row(
-      children: [
-        pw.Expanded(child: pw.Text('ID : ${d.id}', style: s)),
-        pw.Expanded(
-          child: pw.Text(
-            'DATE : ${d.date}',
-            textAlign: pw.TextAlign.right,
-            style: s,
-          ),
-        ),
-      ],
     );
   }
 
