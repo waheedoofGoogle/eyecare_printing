@@ -41,7 +41,9 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
       if (mounted) setState(() => _patients = results);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -58,8 +60,7 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
   /// حوار إضافة مريض جديد (ID FOR SICK + اسم + عمر + هاتف).
   /// رقم المريض إجباري وفريد، مع اقتراح تلقائي لآخر رقم + 1.
   Future<void> _addPatient() async {
-    final suggested =
-        await DatabaseHelper.instance.suggestNextPatientCode();
+    final suggested = await DatabaseHelper.instance.suggestNextPatientCode();
     if (!mounted) return;
     final codeCtrl = TextEditingController(text: suggested);
     final nameCtrl = TextEditingController();
@@ -73,52 +74,56 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
         title: const Text('مريض جديد'),
         content: Form(
           key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: codeCtrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'ID FOR SICK *',
-                  hintText: 'رقم المريض الثابت',
-                  prefixIcon: Icon(Icons.badge_outlined),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: codeCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'ID FOR SICK *',
+                    hintText: 'رقم المريض الثابت',
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'أدخل رقم المريض'
+                      : null,
                 ),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'أدخل رقم المريض' : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'اسم المريض *',
-                  hintText: 'مثال: محمد أحمد',
-                  prefixIcon: Icon(Icons.person_outline),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'اسم المريض *',
+                    hintText: 'مثال: محمد أحمد',
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
                 ),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: ageCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'العمر (سنوات)',
-                  hintText: 'مثال: 30',
-                  prefixIcon: Icon(Icons.cake_outlined),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: ageCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'العمر (سنوات)',
+                    hintText: 'مثال: 30',
+                    prefixIcon: Icon(Icons.cake_outlined),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: phoneCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(signed: false),
-                decoration: const InputDecoration(
-                  labelText: 'الهاتف',
-                  prefixIcon: Icon(Icons.phone_outlined),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: phoneCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    signed: false,
+                  ),
+                  decoration: const InputDecoration(
+                    labelText: 'الهاتف',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: [
@@ -149,25 +154,32 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
     if (result == null) return;
     try {
       // منع تكرار رقم المريض الثابت.
-      final codeDup =
-          await DatabaseHelper.instance.findPatientByCode(result.code);
+      final codeDup = await DatabaseHelper.instance.findPatientByCode(
+        result.code,
+      );
       if (!mounted) return;
       if (codeDup != null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(
-                  'رقم المريض "${result.code}" مستخدم للمريض "${codeDup.name}"')),
+            content: Text(
+              'رقم المريض "${result.code}" مستخدم للمريض "${codeDup.name}"',
+            ),
+          ),
         );
         await _openPatient(codeDup);
         return;
       }
       // منع التكرار بنفس الاسم والهاتف.
-      final dup = await DatabaseHelper.instance
-          .findDuplicate(name: result.name, phone: result.phone);
+      final dup = await DatabaseHelper.instance.findDuplicate(
+        name: result.name,
+        phone: result.phone,
+      );
       if (!mounted) return;
       if (dup != null) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('المريض "${dup.name}" موجود مسبقاً — تم فتحه')),
+          SnackBar(
+            content: Text('المريض "${dup.name}" موجود مسبقاً — تم فتحه'),
+          ),
         );
         await _openPatient(dup);
         return;
@@ -182,13 +194,13 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
       );
       await _refresh();
       // فتح تفاصيل المريض الجديد مباشرة لبدء فحص له.
-      final created =
-          await DatabaseHelper.instance.getPatientById(id);
+      final created = await DatabaseHelper.instance.getPatientById(id);
       if (created != null && mounted) await _openPatient(created);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
       }
     }
   }
@@ -204,8 +216,9 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
@@ -219,13 +232,15 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
       await DatabaseHelper.instance.deletePatient(p.id!);
       await _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('تم حذف المريض وفحوصاته')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('تم حذف المريض وفحوصاته')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
       }
     }
   }
@@ -236,14 +251,14 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
       final path = await _excel.exportAndShare();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('تم إنشاء الملف ومشاركته:\n$path')));
+          SnackBar(content: Text('تم إنشاء الملف ومشاركته:\n$path')),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('$e'),
-          backgroundColor: Colors.red.shade700,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: Colors.red.shade700),
+        );
       }
     } finally {
       if (mounted) setState(() => _excelBusy = false);
@@ -256,14 +271,17 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('استيراد نسخة احتياطية؟'),
         content: const Text(
-            'اختر ملف Excel (.xlsx) سيُستعاد في قاعدة البيانات.\nالسجلات المتطابقة ستُتخطى تلقائياً.'),
+          'اختر ملف Excel (.xlsx) سيُستعاد في قاعدة البيانات.\nالسجلات المتطابقة ستُتخطى تلقائياً.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('اختيار ملف')),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('اختيار ملف'),
+          ),
         ],
       ),
     );
@@ -273,18 +291,20 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
       final r = await _excel.pickAndImport();
       await _refresh();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-              'تم الاستيراد: ${r.patientsAdded} مريض + ${r.examsAdded} فحص جديد'),
-          behavior: SnackBarBehavior.floating,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'تم الاستيراد: ${r.patientsAdded} مريض + ${r.examsAdded} فحص جديد',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('$e'),
-          backgroundColor: Colors.red.shade700,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$e'), backgroundColor: Colors.red.shade700),
+        );
       }
     } finally {
       if (mounted) setState(() => _excelBusy = false);
@@ -327,7 +347,9 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2, color: Colors.white),
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
                 ),
               )
             else ...[
@@ -360,8 +382,7 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                       prefixIcon: const Icon(Icons.search_rounded),
                       suffixIcon: _searchCtrl.text.isNotEmpty
                           ? IconButton(
-                              icon:
-                                  const Icon(Icons.clear_rounded, size: 18),
+                              icon: const Icon(Icons.clear_rounded, size: 18),
                               onPressed: () {
                                 _searchCtrl.clear();
                                 _refresh();
@@ -378,8 +399,7 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                       : ListView.separated(
                           padding: EdgeInsets.fromLTRB(pad, 6, pad, pad),
                           itemCount: _patients.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 8),
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (_, i) => _patientTile(_patients[i]),
                         ),
                 ),
@@ -390,8 +410,10 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
         floatingActionButton: FloatingActionButton.extended(
           onPressed: _addPatient,
           icon: const Icon(Icons.person_add_alt_rounded),
-          label: const Text('مريض جديد',
-              style: TextStyle(fontWeight: FontWeight.w800)),
+          label: const Text(
+            'مريض جديد',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
         ),
       ),
     );
@@ -401,29 +423,32 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
     final initial = p.name.isNotEmpty ? p.name.characters.first : '؟';
     return Card(
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         leading: CircleAvatar(
           backgroundColor: AppTheme.primary.withValues(alpha: 0.12),
-          child: Text(initial,
-              style: const TextStyle(
-                  color: AppTheme.primary, fontWeight: FontWeight.w800)),
+          child: Text(
+            initial,
+            style: const TextStyle(
+              color: AppTheme.primary,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ),
-        title: Text(p.name,
-            style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(
+          p.name,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
         subtitle: Wrap(
           spacing: 8,
           runSpacing: 4,
           children: [
-            if (p.phone.isNotEmpty)
-              _miniChip(Icons.phone_outlined, p.phone),
+            if (p.phone.isNotEmpty) _miniChip(Icons.phone_outlined, p.phone),
             if (p.age.isNotEmpty)
               _miniChip(Icons.cake_outlined, 'العمر ${p.age}'),
             _miniChip(
-                Icons.badge_outlined,
-                p.code.isNotEmpty
-                    ? 'ID FOR SICK ${p.code}'
-                    : 'مريض #${p.id}'),
+              Icons.badge_outlined,
+              p.code.isNotEmpty ? 'ID FOR SICK ${p.code}' : 'مريض #${p.id}',
+            ),
           ],
         ),
         trailing: Row(
@@ -431,8 +456,11 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
           children: [
             IconButton(
               tooltip: 'حذف المريض',
-              icon: const Icon(Icons.delete_outline,
-                  size: 21, color: Colors.red),
+              icon: const Icon(
+                Icons.delete_outline,
+                size: 21,
+                color: Colors.red,
+              ),
               onPressed: () => _confirmDelete(p),
             ),
             const Icon(Icons.chevron_left_rounded),
@@ -449,8 +477,10 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
       children: [
         Icon(icon, size: 13, color: Colors.grey.shade500),
         const SizedBox(width: 3),
-        Text(text,
-            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+        Text(
+          text,
+          style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+        ),
       ],
     );
   }
@@ -469,16 +499,23 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
                 color: AppTheme.primary.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
-              child:
-                  const Icon(Icons.people_outline_rounded, size: 38, color: AppTheme.primary),
+              child: const Icon(
+                Icons.people_outline_rounded,
+                size: 38,
+                color: AppTheme.primary,
+              ),
             ),
             const SizedBox(height: 14),
-            const Text('لا يوجد مرضى بعد',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const Text(
+              'لا يوجد مرضى بعد',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 6),
-            Text('اضغط "مريض جديد" لإضافة أول مريض، ثم ادخل عليه لإنشاء فحص.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+            Text(
+              'اضغط "مريض جديد" لإضافة أول مريض، ثم ادخل عليه لإنشاء فحص.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+            ),
           ],
         ),
       ),

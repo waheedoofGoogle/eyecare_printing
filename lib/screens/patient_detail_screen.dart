@@ -35,8 +35,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
   Future<void> _load() async {
     setState(() => _busy = true);
     try {
-      final p =
-          await DatabaseHelper.instance.getPatientById(widget.patientId);
+      final p = await DatabaseHelper.instance.getPatientById(widget.patientId);
       final exams = await DatabaseHelper.instance
           .getPatientExams(widget.patientId)
           .timeout(const Duration(seconds: 6));
@@ -99,8 +98,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('موضع الطباعة على A5؟'),
-        content:
-            const Text('اختر القسم الذي سيُطبع فيه التقرير (النصف الآخر يبقى فارغاً).'),
+        content: const Text(
+          'اختر القسم الذي سيُطبع فيه التقرير (النصف الآخر يبقى فارغاً).',
+        ),
         actions: [
           TextButton.icon(
             onPressed: () => Navigator.pop(ctx, PrintPosition.top),
@@ -120,8 +120,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       await ReceiptPdfService.printReceiptPage(model, position: position);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('خطأ في الطباعة: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('خطأ في الطباعة: $e')));
       }
     }
   }
@@ -134,8 +135,9 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
         content: Text('سيُحذف الفحص ${rec.code} نهائياً.'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
@@ -149,13 +151,15 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       await DatabaseHelper.instance.deleteExam(rec.id!);
       await _load();
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('تم حذف الفحص')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('تم حذف الفحص')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
       }
     }
   }
@@ -175,47 +179,53 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
         title: const Text('تعديل بيانات المريض'),
         content: Form(
           key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: codeCtrl,
-                decoration: const InputDecoration(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: codeCtrl,
+                  decoration: const InputDecoration(
                     labelText: 'ID FOR SICK *',
-                    hintText: 'رقم المريض الثابت'),
-                validator: (v) => (v == null || v.trim().isEmpty)
-                    ? 'أدخل رقم المريض'
-                    : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'الاسم *'),
-                validator: (v) =>
-                    (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: ageCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
+                    hintText: 'رقم المريض الثابت',
+                  ),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'أدخل رقم المريض'
+                      : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'الاسم *'),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: ageCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
                     labelText: 'العمر (سنوات)',
-                    hintText: 'مثال: 30'),
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: phoneCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(signed: false),
-                decoration: const InputDecoration(labelText: 'الهاتف'),
-              ),
-            ],
+                    hintText: 'مثال: 30',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: phoneCtrl,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    signed: false,
+                  ),
+                  decoration: const InputDecoration(labelText: 'الهاتف'),
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('إلغاء')),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
           FilledButton(
             onPressed: () {
               if (!(formKey.currentState?.validate() ?? false)) return;
@@ -230,29 +240,35 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
     try {
       final newCode = codeCtrl.text.trim();
       // منع تكرار رقم المريض الثابت لمريض آخر.
-      final owner =
-          await DatabaseHelper.instance.findPatientByCode(newCode);
+      final owner = await DatabaseHelper.instance.findPatientByCode(newCode);
       if (owner != null && owner.id != p.id) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
               content: Text(
-                  'رقم المريض "$newCode" مستخدم للمريض "${owner.name}"')));
+                'رقم المريض "$newCode" مستخدم للمريض "${owner.name}"',
+              ),
+            ),
+          );
         }
         return;
       }
-      await DatabaseHelper.instance.updatePatient(PatientModel(
-        id: p.id,
-        code: newCode,
-        name: nameCtrl.text.trim(),
-        age: ageCtrl.text.trim(),
-        phone: phoneCtrl.text.trim(),
-        createdAt: p.createdAt,
-      ));
+      await DatabaseHelper.instance.updatePatient(
+        PatientModel(
+          id: p.id,
+          code: newCode,
+          name: nameCtrl.text.trim(),
+          age: ageCtrl.text.trim(),
+          phone: phoneCtrl.text.trim(),
+          createdAt: p.createdAt,
+        ),
+      );
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('$e')));
       }
     }
   }
@@ -271,8 +287,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
               padding: const EdgeInsets.all(14),
               child: Text(
                 'فحص ${rec.code} — ${rec.date}',
-                style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
             ListTile(
@@ -293,8 +311,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline, color: Colors.red),
-              title: const Text('حذف الفحص',
-                  style: TextStyle(color: Colors.red)),
+              title: const Text(
+                'حذف الفحص',
+                style: TextStyle(color: Colors.red),
+              ),
               onTap: () {
                 Navigator.pop(ctx);
                 _confirmDeleteExam(rec);
@@ -323,9 +343,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                 Text(
                   '${p.name} • ${p.code.isNotEmpty ? 'ID FOR SICK ${p.code}' : 'مريض #${p.id}'}',
                   style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w400,
-                      color: Colors.white70),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: Colors.white70,
+                  ),
                 ),
             ],
           ),
@@ -345,56 +366,59 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             child: _busy
                 ? const Center(child: CircularProgressIndicator())
                 : p == null
-                    ? const Text('المريض غير موجود')
-                    : Column(
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
-                            child: _patientHeader(p),
-                          ),
-                          Padding(
-                            padding: EdgeInsets.fromLTRB(pad, 10, pad, 0),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.receipt_long_rounded,
-                                    size: 18, color: AppTheme.teal),
-                                const SizedBox(width: 6),
-                                Text(
-                                  'الفحوصات (${_exams.length})',
-                                  style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800),
-                                ),
-                                const Spacer(),
-                                Flexible(
-                                  child: Text(
-                                    'رقم الفحص لكل زيارة — والـ PDF يطبع ID FOR SICK',
-                                    textAlign: TextAlign.end,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.grey.shade600),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Expanded(
-                            child: _exams.isEmpty
-                                ? _emptyExams()
-                                : ListView.separated(
-                                    padding:
-                                        EdgeInsets.fromLTRB(pad, 8, pad, pad),
-                                    itemCount: _exams.length,
-                                    separatorBuilder: (_, _) =>
-                                        const SizedBox(height: 8),
-                                    itemBuilder: (_, i) =>
-                                        _examTile(_exams[i]),
-                                  ),
-                          ),
-                        ],
+                ? const Text('المريض غير موجود')
+                : Column(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
+                        child: _patientHeader(p),
                       ),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(pad, 10, pad, 0),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.receipt_long_rounded,
+                              size: 18,
+                              color: AppTheme.teal,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'الفحوصات (${_exams.length})',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const Spacer(),
+                            Flexible(
+                              child: Text(
+                                'رقم الفحص لكل زيارة — والـ PDF يطبع ID FOR SICK',
+                                textAlign: TextAlign.end,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: _exams.isEmpty
+                            ? _emptyExams()
+                            : ListView.separated(
+                                padding: EdgeInsets.fromLTRB(pad, 8, pad, pad),
+                                itemCount: _exams.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 8),
+                                itemBuilder: (_, i) => _examTile(_exams[i]),
+                              ),
+                      ),
+                    ],
+                  ),
           ),
         ),
         floatingActionButton: p == null
@@ -402,8 +426,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             : FloatingActionButton.extended(
                 onPressed: _newExam,
                 icon: const Icon(Icons.add_rounded),
-                label: const Text('فحص جديد',
-                    style: TextStyle(fontWeight: FontWeight.w800)),
+                label: const Text(
+                  'فحص جديد',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
       ),
     );
@@ -419,20 +445,27 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             CircleAvatar(
               radius: 24,
               backgroundColor: AppTheme.primary.withValues(alpha: 0.12),
-              child: Text(initial,
-                  style: const TextStyle(
-                      color: AppTheme.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 20)),
+              child: Text(
+                initial,
+                style: const TextStyle(
+                  color: AppTheme.primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 20,
+                ),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(p.name,
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w800)),
+                  Text(
+                    p.name,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Wrap(
                     spacing: 10,
@@ -443,10 +476,11 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                       if (p.age.isNotEmpty)
                         _mini(Icons.cake_outlined, 'العمر ${p.age}'),
                       _mini(
-                          Icons.badge_outlined,
-                          p.code.isNotEmpty
-                              ? 'ID FOR SICK ${p.code}'
-                              : 'مريض #${p.id}'),
+                        Icons.badge_outlined,
+                        p.code.isNotEmpty
+                            ? 'ID FOR SICK ${p.code}'
+                            : 'مريض #${p.id}',
+                      ),
                     ],
                   ),
                 ],
@@ -464,8 +498,10 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
       children: [
         Icon(icon, size: 13, color: Colors.grey.shade500),
         const SizedBox(width: 3),
-        Text(text,
-            style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700)),
+        Text(
+          text,
+          style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+        ),
       ],
     );
   }
@@ -473,8 +509,7 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
   Widget _examTile(ExamRecord rec) {
     return Card(
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         leading: Container(
           width: 46,
           height: 46,
@@ -482,11 +517,16 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
             color: AppTheme.teal.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(Icons.receipt_long_rounded,
-              color: AppTheme.teal, size: 24),
+          child: const Icon(
+            Icons.receipt_long_rounded,
+            color: AppTheme.teal,
+            size: 24,
+          ),
         ),
-        title: Text('فحص ${rec.code}',
-            style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(
+          'فحص ${rec.code}',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
         subtitle: Text(
           '${rec.date}${rec.notes.isEmpty ? '' : ' • ${rec.notes}'}',
           style: const TextStyle(fontSize: 12),
@@ -525,16 +565,23 @@ class _PatientDetailScreenState extends State<PatientDetailScreen> {
                 color: AppTheme.teal.withValues(alpha: 0.10),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.summarize_outlined,
-                  size: 38, color: AppTheme.teal),
+              child: const Icon(
+                Icons.summarize_outlined,
+                size: 38,
+                color: AppTheme.teal,
+              ),
             ),
             const SizedBox(height: 14),
-            const Text('لا توجد فحوصات بعد',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const Text(
+              'لا توجد فحوصات بعد',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
             const SizedBox(height: 6),
-            Text('اضغط "فحص جديد" — وسيُطلب رقم الفحص داخل شاشة الإدخال.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
+            Text(
+              'اضغط "فحص جديد" — وسيُطلب رقم الفحص داخل شاشة الإدخال.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+            ),
           ],
         ),
       ),
