@@ -62,116 +62,11 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
   Future<void> _addPatient() async {
     final suggested = await DatabaseHelper.instance.suggestNextPatientCode();
     if (!mounted) return;
-    final codeCtrl = TextEditingController(text: suggested);
-    final nameCtrl = TextEditingController();
-    final ageCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final codeFocus = FocusNode();
-    final nameFocus = FocusNode();
-    final ageFocus = FocusNode();
-    final phoneFocus = FocusNode();
-    final formKey = GlobalKey<FormState>();
-    void submit(BuildContext ctx) {
-      if (!(formKey.currentState?.validate() ?? false)) return;
-      Navigator.pop(
-        ctx,
-        PatientModel(
-          code: codeCtrl.text.trim(),
-          name: nameCtrl.text.trim(),
-          age: ageCtrl.text.trim(),
-          phone: phoneCtrl.text.trim(),
-          createdAt: DateTime.now().toIso8601String(),
-        ),
-      );
-    }
 
     final result = await showDialog<PatientModel>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('مريض جديد'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextFormField(
-                  controller: codeCtrl,
-                  focusNode: codeFocus,
-                  autofocus: true,
-                  textInputAction: TextInputAction.next,
-                  onFieldSubmitted: (_) => nameFocus.requestFocus(),
-                  decoration: const InputDecoration(
-                    labelText: 'ID FOR SICK *',
-                    hintText: 'رقم المريض الثابت',
-                    prefixIcon: Icon(Icons.badge_outlined),
-                  ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'أدخل رقم المريض'
-                      : null,
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: nameCtrl,
-                  focusNode: nameFocus,
-                  textInputAction: TextInputAction.next,
-                  onFieldSubmitted: (_) => ageFocus.requestFocus(),
-                  decoration: const InputDecoration(
-                    labelText: 'اسم المريض *',
-                    hintText: 'مثال: محمد أحمد',
-                    prefixIcon: Icon(Icons.person_outline),
-                  ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: ageCtrl,
-                  focusNode: ageFocus,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.next,
-                  onFieldSubmitted: (_) => phoneFocus.requestFocus(),
-                  decoration: const InputDecoration(
-                    labelText: 'العمر (سنوات)',
-                    hintText: 'مثال: 30',
-                    prefixIcon: Icon(Icons.cake_outlined),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  controller: phoneCtrl,
-                  focusNode: phoneFocus,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    signed: false,
-                  ),
-                  textInputAction: TextInputAction.done,
-                  onFieldSubmitted: (_) => submit(ctx),
-                  decoration: const InputDecoration(
-                    labelText: 'الهاتف',
-                    prefixIcon: Icon(Icons.phone_outlined),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(onPressed: () => submit(ctx), child: const Text('حفظ')),
-        ],
-      ),
+      builder: (ctx) => _AddPatientDialog(suggestedCode: suggested),
     );
-    codeCtrl.dispose();
-    nameCtrl.dispose();
-    ageCtrl.dispose();
-    phoneCtrl.dispose();
-    codeFocus.dispose();
-    nameFocus.dispose();
-    ageFocus.dispose();
-    phoneFocus.dispose();
 
     if (result == null) return;
     try {
@@ -541,6 +436,160 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// ديالوج إضافة مريض جديد.
+///
+/// يملك الـ Controllers والـ FocusNodes الخاصة به ويتخلص منها في [dispose]
+/// الخاص به — أي بعد انتهاء أنيميشن إغلاق الديالوج وخروج حقول الإدخال من
+/// الشجرة. هذا يمنع خطأ `A FocusNode was used after being disposed` الذي كان
+/// يحدث عند إنشاء هذه الكائنات في [_PatientsListScreenState._addPatient]
+/// والتخلص منها فور رجوع `showDialog` بينما الديالوج ما زال يُعاد بناؤه
+/// أثناء الـ pop-reverse animation.
+class _AddPatientDialog extends StatefulWidget {
+  final String suggestedCode;
+
+  const _AddPatientDialog({required this.suggestedCode});
+
+  @override
+  State<_AddPatientDialog> createState() => _AddPatientDialogState();
+}
+
+class _AddPatientDialogState extends State<_AddPatientDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _codeCtrl;
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _ageCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final FocusNode _codeFocus;
+  late final FocusNode _nameFocus;
+  late final FocusNode _ageFocus;
+  late final FocusNode _phoneFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    _codeCtrl = TextEditingController(text: widget.suggestedCode);
+    _nameCtrl = TextEditingController();
+    _ageCtrl = TextEditingController();
+    _phoneCtrl = TextEditingController();
+    _codeFocus = FocusNode();
+    _nameFocus = FocusNode();
+    _ageFocus = FocusNode();
+    _phoneFocus = FocusNode();
+  }
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    _nameCtrl.dispose();
+    _ageCtrl.dispose();
+    _phoneCtrl.dispose();
+    _codeFocus.dispose();
+    _nameFocus.dispose();
+    _ageFocus.dispose();
+    _phoneFocus.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    // إزالة الفوكس قبل الـ pop حتى لا يبقى أي FocusNode مرتبطاً أثناء
+    // أنيميشن الإغلاق.
+    FocusScope.of(context).unfocus();
+    Navigator.pop(
+      context,
+      PatientModel(
+        code: _codeCtrl.text.trim(),
+        name: _nameCtrl.text.trim(),
+        age: _ageCtrl.text.trim(),
+        phone: _phoneCtrl.text.trim(),
+        createdAt: DateTime.now().toIso8601String(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('مريض جديد'),
+      content: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _codeCtrl,
+                focusNode: _codeFocus,
+                autofocus: true,
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => _nameFocus.requestFocus(),
+                decoration: const InputDecoration(
+                  labelText: 'ID FOR SICK *',
+                  hintText: 'رقم المريض الثابت',
+                  prefixIcon: Icon(Icons.badge_outlined),
+                ),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'أدخل رقم المريض' : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _nameCtrl,
+                focusNode: _nameFocus,
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => _ageFocus.requestFocus(),
+                decoration: const InputDecoration(
+                  labelText: 'اسم المريض *',
+                  hintText: 'مثال: محمد أحمد',
+                  prefixIcon: Icon(Icons.person_outline),
+                ),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'أدخل الاسم' : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _ageCtrl,
+                focusNode: _ageFocus,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.next,
+                onFieldSubmitted: (_) => _phoneFocus.requestFocus(),
+                decoration: const InputDecoration(
+                  labelText: 'العمر (سنوات)',
+                  hintText: 'مثال: 30',
+                  prefixIcon: Icon(Icons.cake_outlined),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _phoneCtrl,
+                focusNode: _phoneFocus,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: false,
+                ),
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  labelText: 'الهاتف',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () {
+            FocusScope.of(context).unfocus();
+            Navigator.pop(context);
+          },
+          child: const Text('إلغاء'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('حفظ')),
+      ],
     );
   }
 }
