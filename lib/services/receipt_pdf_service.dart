@@ -308,6 +308,16 @@ class ReceiptPdfService {
   }
 
   // ══════════ Table 3: Best Correction (أسفل يسار) ══════════
+  // عمود واحد مدمج "VA ⇒ BcVA": خانتا إدخال، خلية طباعة واحدة.
+  static String _vaBcva(Map<String, String> m) {
+    final va = _v(m, 'VA');
+    final bcva = _v(m, 'BcVA').isNotEmpty ? _v(m, 'BcVA') : _v(m, 'CVA');
+    if (va.isEmpty && bcva.isEmpty) return '';
+    if (va.isEmpty) return bcva;
+    if (bcva.isEmpty) return va;
+    return '$va ⇒ $bcva';
+  }
+
   static pw.Widget _bestCorrectionTable(EyeExamModel d, _Fonts fonts) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -316,18 +326,18 @@ class ReceiptPdfService {
         pw.SizedBox(height: 2),
         _styledTable(
           fonts: fonts,
-          headers: const ['OD/OS', 'BcVA', 'SPH', 'CyL', 'Axis'],
+          headers: const ['OD/OS', 'VA⇒BcVA', 'SPH', 'CyL', 'Axis'],
           rows: [
             [
               'OD',
-              _v(d.bestCorrOD, 'BcVA'),
+              _vaBcva(d.bestCorrOD),
               _v(d.bestCorrOD, 'SPH'),
               _v(d.bestCorrOD, 'CYL'),
               _v(d.bestCorrOD, 'Axis'),
             ],
             [
               'OS',
-              _v(d.bestCorrOS, 'BcVA'),
+              _vaBcva(d.bestCorrOS),
               _v(d.bestCorrOS, 'SPH'),
               _v(d.bestCorrOS, 'CYL'),
               _v(d.bestCorrOS, 'Axis'),

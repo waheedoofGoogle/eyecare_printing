@@ -142,6 +142,12 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       _c['best_OD_BcVA']!.text = e.lensMeterBottomOD['CVA'] ?? '';
       _c['best_OS_BcVA']!.text = e.lensMeterBottomOS['CVA'] ?? '';
     }
+    if ((_c['best_OD_VA']?.text ?? '').isEmpty) {
+      _c['best_OD_VA']!.text =
+          e.bestCorrOD['VA'] ?? e.lensMeterBottomOD['VA'] ?? '';
+      _c['best_OS_VA']!.text =
+          e.bestCorrOS['VA'] ?? e.lensMeterBottomOS['VA'] ?? '';
+    }
     final d = DateTime.tryParse(e.date);
     if (d != null) _date = d;
   }
@@ -171,9 +177,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         _reg('kerato_${eye}_$k');
       }
     }
-    // Best Correction: OD/OS × BcVA,SPH,CYL,Axis
+    // Best Correction: OD/OS × VA,BcVA,SPH,CYL,Axis
+    // يُدخل VA و BcVA في خانتين منفصلتين لكن يُعرضان في عمود واحد.
     for (final eye in ['OD', 'OS']) {
-      for (final k in ['BcVA', 'SPH', 'CYL', 'Axis']) {
+      for (final k in ['VA', 'BcVA', 'SPH', 'CYL', 'Axis']) {
         _reg('best_${eye}_$k');
       }
     }
@@ -665,12 +672,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       'Axis': g('${sec}_${eye}_Axis'),
     };
     final bestOD = {
+      'VA': g('best_OD_VA'),
       'BcVA': g('best_OD_BcVA'),
       'SPH': g('best_OD_SPH'),
       'CYL': g('best_OD_CYL'),
       'Axis': g('best_OD_Axis'),
     };
     final bestOS = {
+      'VA': g('best_OS_VA'),
       'BcVA': g('best_OS_BcVA'),
       'SPH': g('best_OS_SPH'),
       'CYL': g('best_OS_CYL'),
@@ -732,12 +741,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         'Axis': autoOS['Axis']!,
       },
       lensMeterBottomOD: {
+        'VA': bestOD['VA']!,
         'CVA': bestOD['BcVA']!,
         'SPH': bestOD['SPH']!,
         'CYL': bestOD['CYL']!,
         'Axis': bestOD['Axis']!,
       },
       lensMeterBottomOS: {
+        'VA': bestOS['VA']!,
         'CVA': bestOS['BcVA']!,
         'SPH': bestOS['SPH']!,
         'CYL': bestOS['CYL']!,
@@ -1596,44 +1607,208 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
   }
 
-  /// Table 3 — Best Correction: BcVA + SPH/CYL/Axis.
+  /// Table 3 — Best Correction: VA + BcVA (عمود واحد) + SPH/CYL/Axis.
   Widget _bestCard() {
-    const fields = ['BcVA', 'SPH', 'CYL', 'Axis'];
+    const fields = ['VA', 'BcVA', 'SPH', 'CYL', 'Axis'];
     final odKeys = [for (final f in fields) 'best_OD_$f'];
     final osKeys = [for (final f in fields) 'best_OS_$f'];
     return _sectionCard(
       icon: Icons.verified_outlined,
       tint: Colors.green.shade700,
       title: 'Best Correction',
-      subtitle: 'أفضل تصحيح — BcVA + العدسة',
+      subtitle: 'أفضل تصحيح — VA ⇒ BcVA في عمود واحد + العدسة',
       actions: _cardActions(
         prefix: 'best',
         title: 'Best Correction',
         allKeys: [...odKeys, ...osKeys],
       ),
       children: [
-        _eyeBlock(
+        _bestEyeBlock(
           eye: 'OD',
           arabic: 'اليمنى',
           color: AppTheme.odColor,
-          sphKey: 'best_OD_SPH',
-          cylKey: 'best_OD_CYL',
-          axisKey: 'best_OD_Axis',
           keys: odKeys,
-          labels: fields,
         ),
         const SizedBox(height: 10),
-        _eyeBlock(
+        _bestEyeBlock(
           eye: 'OS',
           arabic: 'اليسرى',
           color: AppTheme.osColor,
-          sphKey: 'best_OS_SPH',
-          cylKey: 'best_OS_CYL',
-          axisKey: 'best_OS_Axis',
           keys: osKeys,
-          labels: fields,
         ),
       ],
+    );
+  }
+
+  /// بلوك عين Best: خانتا VA و BcVA مدمجتان بصرياً في سطر واحد
+  /// (VA ⇒ BcVA) ثم SPH/CYL/Axis في سطر ثانٍ.
+  Widget _bestEyeBlock({
+    required String eye,
+    required String arabic,
+    required Color color,
+    required List<String> keys,
+  }) {
+    final done = _eyeDone(keys);
+    final sphKey = 'best_${eye}_SPH';
+    final cylKey = 'best_${eye}_CYL';
+    final axisKey = 'best_${eye}_Axis';
+    final vaKey = 'best_${eye}_VA';
+    final bcvaKey = 'best_${eye}_BcVA';
+    final se = OpticalCalculations.sphericalEquivalent(
+      sph: _c[sphKey]?.text ?? '',
+      cyl: _c[cylKey]?.text ?? '',
+    );
+    final compact = MediaQuery.sizeOf(context).width < 600;
+    return Container(
+      padding: EdgeInsets.all(compact ? 8 : 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 8 : 10,
+                  vertical: compact ? 4 : 5,
+                ),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.remove_red_eye_outlined,
+                      size: compact ? 12 : 14,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '$eye • $arabic',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: compact ? 10.5 : 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: 'المكافئ الكروي = SPH + (CYL ÷ 2)',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: se == null
+                        ? Colors.grey.shade200
+                        : Colors.amber.shade100,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: se == null
+                          ? Colors.grey.shade300
+                          : Colors.amber.shade400,
+                    ),
+                  ),
+                  child: Text(
+                    'SE ${OpticalCalculations.formatSe(se)}',
+                    style: TextStyle(
+                      fontSize: compact ? 10 : 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: se == null
+                          ? Colors.grey.shade500
+                          : Colors.brown.shade800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              Icon(
+                done
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: compact ? 16 : 18,
+                color: done ? Colors.green : Colors.grey.shade400,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                done ? 'مكتملة' : '…',
+                style: TextStyle(
+                  fontSize: compact ? 10 : 11,
+                  color: done ? Colors.green.shade700 : Colors.grey.shade500,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // سطر VA ⇒ BcVA: عمود واحد منطقياً، خانتان فعلياً — LTR.
+          Directionality(
+            textDirection: ui.TextDirection.ltr,
+            child: Row(
+              children: [
+                Expanded(child: _fieldFor(vaKey, 'VA', accent: color)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Icon(
+                    Icons.arrow_forward_rounded,
+                    size: compact ? 16 : 18,
+                    color: color,
+                  ),
+                ),
+                Expanded(child: _fieldFor(bcvaKey, 'BcVA', accent: color)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          // سطر العدسة: SPH → CYL → Axis.
+          Directionality(
+            textDirection: ui.TextDirection.ltr,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _fieldFor(sphKey, 'SPH', accent: color),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _fieldFor(cylKey, 'CYL', accent: color),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _fieldFor(axisKey, 'Axis', accent: color),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => _transposeEye(sphKey, cylKey, axisKey),
+              icon: const Icon(Icons.swap_horizontal_circle_outlined, size: 17),
+              label: const Text(
+                'تحويل الأسطوانة (Transposition)',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+              ),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                foregroundColor: color,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -2021,7 +2196,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     final isAxis = label == 'Axis' || label == 'Ax';
     final isR = label == 'R1' || label == 'R2';
     final isRAx = label == 'R1Ax' || label == 'R2Ax' || label == 'CYLAx';
-    final isBcva = label == 'BcVA';
+    final isBcva = label == 'BcVA' || label == 'VA';
     return QuickOpticsField(
       label: label,
       hint: (isAxis || isRAx)

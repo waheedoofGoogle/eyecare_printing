@@ -1,7 +1,7 @@
 /// نموذج بيانات فحص النظر — تقرير نصف A5 (شبكة 2x2).
 ///  1) Refraction Result: Before/After OD/OS (SPH, CYL, Axis)
 ///  2) Keratometer: OD/OS (R1+R1Ax, R2+R2Ax, CYL+CYLAx)
-///  3) Best Correction: OD/OS (BcVA, SPH, CYL, Axis)
+///  3) Best Correction: OD/OS (VA, BcVA, SPH, CYL, Axis)
 ///  4) Auto Lens Meter: OD/OS (SPH, CYL, Axis, ADD)
 class EyeExamModel {
   String patientName;
@@ -26,7 +26,8 @@ class EyeExamModel {
   Map<String, String> keratoOD;
   Map<String, String> keratoOS;
 
-  // Best Correction — OD / OS : BcVA, SPH, CYL, Axis
+  // Best Correction — OD / OS : VA, BcVA, SPH, CYL, Axis
+  // يُعرض VA و BcVA في عمود واحد بصيغة "VA ⇒ BcVA".
   Map<String, String> bestCorrOD;
   Map<String, String> bestCorrOS;
 
@@ -81,7 +82,7 @@ class EyeExamModel {
           'CYLAx': '',
         };
     Map<String, String> best() =>
-        {'BcVA': '', 'SPH': '', 'CYL': '', 'Axis': ''};
+        {'VA': '', 'BcVA': '', 'SPH': '', 'CYL': '', 'Axis': ''};
     Map<String, String> lens() =>
         {'SPH': '', 'CYL': '', 'Axis': '', 'ADD': ''};
     return EyeExamModel(
@@ -150,14 +151,18 @@ class EyeExamModel {
       if (m.isEmpty && legacyBottom.isNotEmpty) {
         // ترحيل من CVA القديمة → BcVA الجديدة
         return {
+          'VA': legacyBottom['VA'] ?? '',
           'BcVA': legacyBottom['CVA'] ?? legacyBottom['BcVA'] ?? '',
           'SPH': legacyBottom['SPH'] ?? '',
           'CYL': legacyBottom['CYL'] ?? '',
           'Axis': legacyBottom['Axis'] ?? '',
         };
       }
-      if (m.isEmpty) return {'BcVA': '', 'SPH': '', 'CYL': '', 'Axis': ''};
+      if (m.isEmpty) {
+        return {'VA': '', 'BcVA': '', 'SPH': '', 'CYL': '', 'Axis': ''};
+      }
       return {
+        'VA': m['VA'] ?? '',
         'BcVA': m['BcVA'] ?? m['CVA'] ?? '',
         'SPH': m['SPH'] ?? '',
         'CYL': m['CYL'] ?? '',
