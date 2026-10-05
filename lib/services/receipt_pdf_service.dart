@@ -21,8 +21,8 @@ enum PrintPosition {
 /// التقرير نفسه بحجم نصف A5، ويُطبع في القسم العلوي أو السفلي حسب الاختيار.
 ///
 /// التخطيط (شبكة 2×2):
-///  - سطر واحد: اسم المريض + العمر + ID FOR SICK + التاريخ (بدون تكرار في الجداول)
-///  - رقم الفحص/الإيصال للأرشفة فقط ولا يُطبع.
+///  - سطر واحد: اسم المريض + العمر + التاريخ (بدون تكرار في الجداول)
+///  - رقم الفحص/الإيصال و ID المريض للأرشفة فقط ولا يُطبعان.
 ///  - أعلى يسار: Refraction Result | أعلى يمين: Keratometry Result
 ///  - أسفل يسار: Best Correction | أسفل يمين: Auto lens meter
 ///  - خط فاصل رفيع أسفل المحتوى.
@@ -184,8 +184,8 @@ class ReceiptPdfService {
     );
   }
 
-  // ══════════ الترويسة: سطر واحد (اسم + عمر + ID FOR SICK + تاريخ) ══════════
-  // ملاحظة: رقم الفحص/الإيصال لا يُطبع — فقط رقم المريض الثابت.
+  // ══════════ الترويسة: سطر واحد (اسم + عمر + تاريخ) ══════════
+  // ملاحظة: رقم الفحص/الإيصال و ID المريض لا يُطبعان.
   static pw.Widget _patientHeader(EyeExamModel d, _Fonts fonts) {
     final nameStyle = pw.TextStyle(font: fonts.noto, fontSize: 7.5);
     final infoStyle = _style(fonts, fontSize: 7);
@@ -202,8 +202,6 @@ class ReceiptPdfService {
           ),
           pw.SizedBox(width: 4),
           pw.Text('العمر : ${d.age}', style: infoStyle),
-          pw.SizedBox(width: 4),
-          pw.Text('ID : ${d.patientCode}', style: infoStyle),
           pw.SizedBox(width: 4),
           pw.Text('DATE : ${d.date}', style: infoStyle),
         ],
