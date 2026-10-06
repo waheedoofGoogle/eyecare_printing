@@ -32,6 +32,9 @@ class ReceiptPdfService {
   static const _firstColGrey = PdfColors.grey200;
   static const _centerBlue = PdfColors.blue;
 
+  /// سماكة موحدة لكل خطوط الجداول والفاصل السفلي — رفيعة وسط (0.6).
+  static const double _bw = 0.6;
+
   /// قياس نصف A5: العرض 148مم والارتفاع 105مم (نصف ارتفاع A5).
   /// محفوظ للتوافق — الطباعة الفعلية تتم على ورقة A5 كاملة ([a5Full]).
   static PdfPageFormat get halfA5 =>
@@ -165,7 +168,7 @@ class ReceiptPdfService {
 
           // ── فاصل سفلي رفيع ──
           pw.SizedBox(height: 2),
-          pw.Divider(thickness: 0.8, color: _black),
+          pw.Divider(thickness: _bw, color: _black),
         ],
       ),
     );
@@ -245,7 +248,7 @@ class ReceiptPdfService {
         pw.SizedBox(height: 2),
         pw.Container(
           decoration: pw.BoxDecoration(
-            border: pw.Border.all(color: _black, width: 0.8),
+            border: pw.Border.all(color: _black, width: _bw),
           ),
           child: pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -326,7 +329,7 @@ class ReceiptPdfService {
         pw.SizedBox(height: 2),
         pw.Container(
           decoration: pw.BoxDecoration(
-            border: pw.Border.all(color: _black, width: 0.8),
+            border: pw.Border.all(color: _black, width: _bw),
           ),
           child: pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -406,8 +409,8 @@ class ReceiptPdfService {
       children: [
         _tableTitle('Best Correction', fonts),
         pw.SizedBox(height: 2),
-        _styledTable(
-          fonts: fonts,
+        _simpleGrid(
+          fonts,
           headers: const ['OD/OS', 'VA=>BcVA', 'SPH', 'CyL', 'Axis'],
           rows: [
             [
@@ -437,8 +440,8 @@ class ReceiptPdfService {
       children: [
         _tableTitle('Auto lens meter', fonts),
         pw.SizedBox(height: 2),
-        _styledTable(
-          fonts: fonts,
+        _simpleGrid(
+          fonts,
           headers: const ['OD/OS', 'SPH', 'CyL', 'Axis', 'ADD'],
           rows: [
             [
@@ -495,10 +498,10 @@ class ReceiptPdfService {
         color: bg,
         border: pw.Border(
           right: right
-              ? const pw.BorderSide(color: _black, width: 0.8)
+              ? const pw.BorderSide(color: _black, width: _bw)
               : pw.BorderSide.none,
           bottom: bottom
-              ? const pw.BorderSide(color: _black, width: 0.8)
+              ? const pw.BorderSide(color: _black, width: _bw)
               : pw.BorderSide.none,
         ),
       ),
@@ -524,52 +527,48 @@ class ReceiptPdfService {
     );
   }
 
-  /// جدول بحدود سوداء نظيفة، ترويسة فضية، والعمود الأول (العناوين)
-  /// بخلفية فضية أخف، ونصوص موسّطة.
-  /// ملاحظة: لا نستخدم FlexColumnWidth هنا — ثبُت بالتجربة أن أكثر من
-  /// جدول Flex في عمود واحد يجعل صف الجداول الثاني ينهار لارتفاع صفري
-  /// ويختفي من الصفحة. التوزيع الافتراضي يملأ العرض المتاح بشكل سليم.
-  static pw.Widget _styledTable({
-    required _Fonts fonts,
+  /// شبكة بسيطة بنفس نظام _mCell الموحد (حدود 0.6، توسيط كامل).
+  /// تُستخدم للجداول بلا دمج (Best + Auto) حتى تتطابق كل خطوط التقرير.
+  /// ملاحظة: لا نستخدم pw.Table هنا عمداً — حتى لا يختلف سمك خطوطه
+  /// عن شبكة الجدولين المدمجين فيظهر بعضها أغمق.
+  static pw.Widget _simpleGrid(
+    _Fonts fonts, {
     required List<String> headers,
     required List<List<String>> rows,
   }) {
-    pw.Widget cell(String text, {bool header = false, bool firstCol = false}) {
-      PdfColor? bg;
-      if (header) {
-        bg = _headerGrey;
-      } else if (firstCol) {
-        bg = _firstColGrey;
-      }
-      final bold = header || firstCol;
-      return pw.Container(
-        alignment: pw.Alignment.center,
-        padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 1),
-        color: bg,
-        child: pw.Text(
-          text,
-          textAlign: pw.TextAlign.center,
-          style: _style(
-            fonts,
-            fontSize: header ? 7 : 6.5,
-            bold: bold,
-          ),
-        ),
-      );
-    }
-
-    return pw.Table(
-      border: pw.TableBorder.all(color: _black, width: 0.8),
-      children: [
-        pw.TableRow(children: [for (final h in headers) cell(h, header: true)]),
-        for (final row in rows)
-          pw.TableRow(
+    return pw.Container(
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: _black, width: _bw),
+      ),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+        children: [
+          pw.Row(
             children: [
-              for (var i = 0; i < row.length; i++)
-                cell(row[i], firstCol: i == 0),
+              for (var i = 0; i < headers.length; i++)
+                pw.Expanded(
+                  child: _mCell(headers[i], fonts,
+                      header: true,
+                      height: _headH,
+                      right: i < headers.length - 1),
+                ),
             ],
           ),
-      ],
+          for (var r = 0; r < rows.length; r++)
+            pw.Row(
+              children: [
+                for (var i = 0; i < rows[r].length; i++)
+                  pw.Expanded(
+                    child: _mCell(rows[r][i], fonts,
+                        firstCol: i == 0,
+                        height: _bodyH,
+                        right: i < rows[r].length - 1,
+                        bottom: r < rows.length - 1),
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }
