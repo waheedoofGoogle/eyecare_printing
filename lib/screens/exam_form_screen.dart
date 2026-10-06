@@ -549,11 +549,20 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
 
   // ── الحفظ في الأرشفة (SQLite) ──
 
-  /// حفظ الفحص في الأرشفة. يرجع `true` عند النجاح و `false` عند الفشل
-  /// (تحقق/تكرار/استثناء) حتى يستخدمه تنبيه الخروج وزر الحفظ.
-  /// [popOnLocked] للوضع المقفل من ملف مريض: الحفظ العادي يخرج تلقائياً،
-  /// أما الحفظ من ديالوج الخروج فيخرج بنفسه فيتخطى الـ pop الداخلي.
+  /// زر الحفظ: يحفظ ويخرج تلقائياً في الوضع المقفل من ملف مريض.
+  /// يرجع `true` عند النجاح و `false` عند الفشل (تحقق/تكرار/استثناء).
   Future<bool> _saveToArchive({bool popOnLocked = true}) async {
+    final ok = await _persistExam();
+    // عند الفتح من ملف مريض: ارجع لتُحدَّث قائمة الفحوصات.
+    if (ok && _lockedToPatient && popOnLocked && mounted) {
+      Navigator.of(context).pop(true);
+    }
+    return ok;
+  }
+
+  /// منطق الحفظ الفعلي في الأرشفة بدون خروج — مشترك بين زر الحفظ
+  /// والطباعة (الطباعة تحفظ أولاً تلقائياً) وديالوج الخروج.
+  Future<bool> _persistExam() async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -743,10 +752,6 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       }
       // المحفوظ هو المرجع النظيف الجديد — لا تنبيه عند الخروج بعده.
       _syncSnapshot();
-      // عند الفتح من ملف مريض: ارجع لتُحدَّث قائمة الفحوصات.
-      if (_lockedToPatient && popOnLocked && mounted) {
-        Navigator.of(context).pop(true);
-      }
       return true;
     } on Exception catch (e) {
       if (mounted) {
@@ -863,38 +868,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
   }
 
+  /// الطباعة تحفظ الفحص في الأرشفة أولاً تلقائياً (نفس تحققات زر
+  /// الحفظ) ثم تطبع — فلا تضيع التعديلات بعد الطباعة.
   Future<void> _print() async {
-    if (_nameCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('أدخل اسم المريض أولاً قبل الطباعة'),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      return;
-    }
-    if (_idCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('أدخل رقم الفحص يدوياً — الحقل إجباري'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Color(0xFFB00020),
-        ),
-      );
-      return;
-    }
-    if (_patientCodeCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('أدخل ID FOR SICK (رقم المريض) — الحقل إجباري'),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Color(0xFFB00020),
-        ),
-      );
-      return;
-    }
     setState(() => _printing = true);
     try {
+      final saved = await _persistExam();
+      if (!saved) return;
       await ReceiptPdfService.printReceiptPage(
         _collect(),
         position: _printPosition,
