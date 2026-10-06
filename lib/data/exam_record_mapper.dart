@@ -54,6 +54,7 @@ class ExamRecordMapper {
       final m = _strMap(refr['best$eye']);
       if (m.isNotEmpty) {
         return {
+          'VA': m['VA'] ?? '',
           'BcVA': m['BcVA'] ?? m['CVA'] ?? '',
           'SPH': m['SPH'] ?? '',
           'CYL': m['CYL'] ?? '',
@@ -64,13 +65,14 @@ class ExamRecordMapper {
       final legacy = _strMap(lens['bottom$eye']);
       if (legacy.isNotEmpty) {
         return {
+          'VA': legacy['VA'] ?? '',
           'BcVA': legacy['CVA'] ?? legacy['BcVA'] ?? '',
           'SPH': legacy['SPH'] ?? '',
           'CYL': legacy['CYL'] ?? '',
           'Axis': legacy['Axis'] ?? '',
         };
       }
-      return {'BcVA': '', 'SPH': '', 'CYL': '', 'Axis': ''};
+      return {'VA': '', 'BcVA': '', 'SPH': '', 'CYL': '', 'Axis': ''};
     }
 
     Map<String, String> auto(String eye) {
