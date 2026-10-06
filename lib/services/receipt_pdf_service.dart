@@ -400,7 +400,8 @@ class ReceiptPdfService {
     if (va.isEmpty && bcva.isEmpty) return '';
     if (va.isEmpty) return bcva;
     if (bcva.isEmpty) return va;
-    return '$va => $bcva';
+    // بدون مسافات حول => لتوفير عرض العمود الضيق (إصلاح قص "10=>10").
+    return '$va=>$bcva';
   }
 
   static pw.Widget _bestCorrectionTable(EyeExamModel d, _Fonts fonts) {
@@ -412,6 +413,8 @@ class ReceiptPdfService {
         _simpleGrid(
           fonts,
           headers: const ['OD/OS', 'VA=>BcVA', 'SPH', 'CyL', 'Axis'],
+          // عمود VA=>BcVA بعرض مضاعف حتى لا تُقص القيم الطويلة (10=>10).
+          flexes: const [1, 2, 1, 1, 1],
           rows: [
             [
               'OD',
@@ -472,6 +475,16 @@ class ReceiptPdfService {
 
   /// خلية شبكية بحدود داخلية (يمين/أسفل) — الحافة الخارجية يرسمها
   /// الـ Container الأب عبر Border.all لتفادي التضاعف.
+  /// تصغير تلقائي لخط خلايا الجسم حسب طول النص حتى لا يُقص
+  /// (مثل "10/10=>10/10"). الترويسة تبقى 7 دائماً.
+  static double _autoBodySize(String text) {
+    final len = text.length;
+    if (len >= 12) return 5.0;
+    if (len >= 10) return 5.5;
+    if (len >= 8) return 6.0;
+    return 6.5;
+  }
+
   static pw.Widget _mCell(
     String text,
     _Fonts fonts, {
@@ -480,6 +493,7 @@ class ReceiptPdfService {
     required double height,
     bool right = true,
     bool bottom = true,
+    double? fontSize,
   }) {
     PdfColor? bg;
     if (header) {
@@ -511,7 +525,7 @@ class ReceiptPdfService {
           textAlign: pw.TextAlign.center,
           style: _style(
             fonts,
-            fontSize: header ? 7 : 6.5,
+            fontSize: fontSize ?? (header ? 7 : _autoBodySize(text)),
             bold: bold,
           ),
         ),
@@ -535,6 +549,7 @@ class ReceiptPdfService {
     _Fonts fonts, {
     required List<String> headers,
     required List<List<String>> rows,
+    List<int>? flexes,
   }) {
     return pw.Container(
       decoration: pw.BoxDecoration(
@@ -547,6 +562,7 @@ class ReceiptPdfService {
             children: [
               for (var i = 0; i < headers.length; i++)
                 pw.Expanded(
+                  flex: flexes != null && i < flexes.length ? flexes[i] : 1,
                   child: _mCell(headers[i], fonts,
                       header: true,
                       height: _headH,
@@ -559,6 +575,7 @@ class ReceiptPdfService {
               children: [
                 for (var i = 0; i < rows[r].length; i++)
                   pw.Expanded(
+                    flex: flexes != null && i < flexes.length ? flexes[i] : 1,
                     child: _mCell(rows[r][i], fonts,
                         firstCol: i == 0,
                         height: _bodyH,
