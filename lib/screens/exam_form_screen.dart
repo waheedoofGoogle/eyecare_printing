@@ -904,6 +904,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                             const SizedBox(height: 12),
                             _patientCard(),
                             const SizedBox(height: 12),
+                            _examCard(),
+                            const SizedBox(height: 12),
                             _infoBanner(),
                             const SizedBox(height: 12),
                             // الصف العلوي: Refraction Result + Keratometer (مطابق لشبكة PDF)
@@ -1236,9 +1238,34 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             : null,
       ),
     );
+    const gap = SizedBox(height: 10);
+
+    return _sectionCard(
+      icon: Icons.person_outline_rounded,
+      tint: AppTheme.primary,
+      title: 'بيانات المريض',
+      subtitle: locked
+          ? 'من ملف المريض — مقفلة'
+          : 'الاسم والعمر والهاتف وID FOR SICK',
+      children: [
+        nameField,
+        gap,
+        // العمر في سطر مستقل كامل ليكون واضحاً.
+        ageField,
+        gap,
+        phoneField,
+        gap,
+        patientCodeField,
+      ],
+    );
+  }
+
+  /// قسم الفحص: رقم الفحص في سطر خاص مستقل (بدون autofocus)،
+  /// ثم التاريخ والملاحظات في سطر ثانٍ — أسفل قسم بيانات المريض مباشرة.
+  Widget _examCard() {
     final idField = TextField(
       controller: _idCtrl,
-      autofocus: locked,
+      autofocus: false,
       keyboardType: TextInputType.number,
       textInputAction: TextInputAction.next,
       style: const TextStyle(fontWeight: FontWeight.w700),
@@ -1290,60 +1317,30 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     const gap = SizedBox(height: 10);
 
     return _sectionCard(
-      icon: Icons.person_outline_rounded,
-      tint: AppTheme.primary,
-      title: locked ? 'المريض + أرقام الفحص' : 'بيانات المريض',
-      subtitle: locked
-          ? 'الفحص ينتمي لهذا المريض — رقم الفحص لكل زيارة'
-          : 'الاسم والعمر وID FOR SICK ورقم الفحص والتاريخ',
+      icon: Icons.receipt_long_outlined,
+      tint: AppTheme.teal,
+      title: 'بيانات الفحص',
+      subtitle: 'رقم الفحص لكل زيارة — في سطر خاص',
       children: [
-        nameField,
-        gap,
-        // العمر في سطر مستقل كامل ليكون واضحاً.
-        ageField,
+        // رقم الفحص في سطر خاص مستقل بكامل العرض.
+        idField,
         gap,
         LayoutBuilder(
           builder: (ctx, cons) {
-            // الهاتف سطر مستقل، ثم ID FOR SICK + رقم الفحص.
             if (cons.maxWidth < 560) {
               return Column(
                 children: [
-                  phoneField,
+                  dateField,
                   gap,
-                  Row(
-                    children: [
-                      Expanded(child: patientCodeField),
-                      const SizedBox(width: 10),
-                      Expanded(child: idField),
-                    ],
-                  ),
-                  gap,
-                  Row(
-                    children: [
-                      Expanded(child: dateField),
-                      const SizedBox(width: 10),
-                      Expanded(child: notesField),
-                    ],
-                  ),
+                  notesField,
                 ],
               );
             }
-            // شاشة عريضة: الهاتف سطر مستقل ثم الرقمان والتاريخ والملاحظات.
-            return Column(
+            return Row(
               children: [
-                phoneField,
-                gap,
-                Row(
-                  children: [
-                    Expanded(child: patientCodeField),
-                    const SizedBox(width: 10),
-                    Expanded(child: idField),
-                    const SizedBox(width: 10),
-                    SizedBox(width: 150, child: dateField),
-                    const SizedBox(width: 10),
-                    Expanded(child: notesField),
-                  ],
-                ),
+                SizedBox(width: 150, child: dateField),
+                const SizedBox(width: 10),
+                Expanded(child: notesField),
               ],
             );
           },
