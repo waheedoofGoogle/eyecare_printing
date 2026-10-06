@@ -60,6 +60,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   DateTime _date = DateTime.now();
   PrintPosition _printPosition = PrintPosition.top;
 
+  /// لقطة الحالة النظيفة (آخر حفظ / فتح / إيصال جديد) لمقارنة التعديلات.
+  Map<String, String> _initialSnapshot = {};
+  /// طُبع بعد آخر تعديل؟ الطباعة تُغني عن تنبيه الحفظ حتى التعديل التالي.
+  bool _wasPrinted = false;
+
   /// هل الشاشة مفتوحة من داخل ملف مريض؟ (فحص جديد أو تعديل)
   /// في هذه الحالة بيانات المريض مقفلة والفحص ينتمي له،
   /// وحقل رقم الفحص يعني رقم الإيصال/الزيارة فقط وليس رقم المريض.
@@ -87,11 +92,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     }
     _nameCtrl.addListener(_refresh);
     _ageCtrl.addListener(_refresh);
+    _phoneCtrl.addListener(_refresh);
     _patientCodeCtrl.addListener(_refresh);
     _idCtrl.addListener(_refresh);
+    _dateCtrl.addListener(_refresh);
+    _notesCtrl.addListener(_refresh);
     for (final ctrl in _c.values) {
       ctrl.addListener(_refresh);
     }
+    _syncSnapshot();
   }
 
   Future<void> _loadPatientCode() async {
@@ -101,6 +110,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       final p = await DatabaseHelper.instance.getPatientById(pid);
       if (!mounted || p == null) return;
       setState(() => _patientCodeCtrl.text = p.code);
+      // تعبئة آلية للأصل — ليست تعديلاً من المستخدم.
+      _syncKey('patientCode', p.code);
     } catch (_) {}
   }
 
@@ -153,7 +164,87 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   void _refresh() {
+    // أي تعديل بعد الطباعة يعيد تفعيل تنبيه الحفظ عند الخروج.
+    if (_wasPrinted) _wasPrinted = false;
     if (mounted) setState(() {});
+  }
+
+  // ── تتبع التعديلات غير المحفوظة ──
+
+  /// الحالة الحالية لكل الحقول النصية (بيانات + فحص).
+  Map<String, String> _currentState() {
+    final m = <String, String>{
+      'name': _nameCtrl.text,
+      'age': _ageCtrl.text,
+      'phone': _phoneCtrl.text,
+      'patientCode': _patientCodeCtrl.text,
+      'examId': _idCtrl.text,
+      'date': _dateCtrl.text,
+      'notes': _notesCtrl.text,
+    };
+    for (final e in _c.entries) {
+      m['c_${e.key}'] = e.value.text;
+    }
+    return m;
+  }
+
+  /// حفظ اللقطة المرجعية كاملة (فتح / حفظ ناجح / إيصال جديد).
+  void _syncSnapshot() {
+    _initialSnapshot = _currentState();
+    _wasPrinted = false;
+  }
+
+  /// مزامنة مفتاح واحد فقط (للتعبئة الآلية اللاحقة للفتح: رقم المريض/الفحص).
+  void _syncKey(String key, String value) {
+    _initialSnapshot[key] = value;
+  }
+
+  /// هل توجد تعديلات منذ آخر لقطة؟
+  bool get _isDirty {
+    final cur = _currentState();
+    if (cur.length != _initialSnapshot.length) return true;
+    for (final e in cur.entries) {
+      if (_initialSnapshot[e.key] != e.value) return true;
+    }
+    return false;
+  }
+
+  /// هل يجب تأكيد الحفظ عند الخروج؟ (تعديلات + لم تُطبع بعد آخر تعديل)
+  bool get _shouldConfirmExit => _isDirty && !_wasPrinted;
+
+  /// اعتراض زر الرجوع (نظام / AppBar) عند وجود تعديلات غير محفوظة.
+  Future<void> _onPopInvoked(bool didPop, Object? result) async {
+    if (didPop) return;
+    if (!_shouldConfirmExit || _saving || _printing) return;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حفظ التعديلات؟'),
+        content: const Text(
+          'توجد تعديلات غير محفوظة. هل تريد الحفظ قبل الخروج؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'discard'),
+            child: const Text('خروج بدون حفظ'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, 'save'),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'discard') {
+      Navigator.of(context).pop();
+    } else if (choice == 'save') {
+      final ok = await _saveToArchive(popOnLocked: false);
+      if (ok && mounted) {
+        Navigator.of(context).pop(_lockedToPatient ? true : null);
+      }
+    }
+    // إغلاق الديالوج خارج أزراره = البقاء في الشاشة (لا شيء).
   }
 
   void _reg(String key) {
@@ -209,7 +300,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
 
   /// يتأكد أن الرقم العشوائي غير مستخدم مسبقاً، ويعيد التوليد عند التكرار.
   Future<void> _ensureUniqueExamCode() async {
-    if (_examId != null) return; // تعديل فحص موجود: لا تغيّر رقمه.
+    if (_examId != null) {
+      _syncKey('examId', _idCtrl.text);
+      return; // تعديل فحص موجود: لا تغيّر رقمه.
+    }
     for (var i = 0; i < 5; i++) {
       final code = _idCtrl.text.trim();
       if (code.isEmpty) {
@@ -225,6 +319,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         break;
       }
     }
+    // الرقم النهائي (عشوائي/مضمون الفرادة) جزء من الحالة النظيفة.
+    _syncKey('examId', _idCtrl.text);
     if (mounted) setState(() {});
   }
 
@@ -281,6 +377,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
       _date = DateTime.now();
       _dateCtrl.text = DateFormat('yyyy/MM/dd').format(_date);
     });
+    // الحالة الممسوحة هي المرجع الجديد — لا تنبيه عند الخروج بعدها.
+    _syncSnapshot();
     _ensureUniqueExamCode();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -451,7 +549,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
 
   // ── الحفظ في الأرشفة (SQLite) ──
 
-  Future<void> _saveToArchive() async {
+  /// حفظ الفحص في الأرشفة. يرجع `true` عند النجاح و `false` عند الفشل
+  /// (تحقق/تكرار/استثناء) حتى يستخدمه تنبيه الخروج وزر الحفظ.
+  /// [popOnLocked] للوضع المقفل من ملف مريض: الحفظ العادي يخرج تلقائياً،
+  /// أما الحفظ من ديالوج الخروج فيخرج بنفسه فيتخطى الـ pop الداخلي.
+  Future<bool> _saveToArchive({bool popOnLocked = true}) async {
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -460,7 +562,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      return;
+      return false;
     }
     final code = _idCtrl.text.trim();
     if (code.isEmpty) {
@@ -471,7 +573,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           backgroundColor: Color(0xFFB00020),
         ),
       );
-      return;
+      return false;
     }
     final patientCode = _patientCodeCtrl.text.trim();
     if (patientCode.isEmpty) {
@@ -482,7 +584,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           backgroundColor: Color(0xFFB00020),
         ),
       );
-      return;
+      return false;
     }
     setState(() => _saving = true);
     try {
@@ -501,7 +603,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             ),
           );
         }
-        return;
+        return false;
       }
       // منع تكرار رقم المريض الثابت (ID FOR SICK) لمريض آخر.
       final codeOwner = await db.findPatientByCode(patientCode);
@@ -525,7 +627,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 ),
               );
             }
-            return;
+            return false;
           }
           pid = dup.id!;
           // ترقية سجل قديم بلا رقم: احفظ الرقم الجديد فيه.
@@ -554,7 +656,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 ),
               );
             }
-            return;
+            return false;
           }
           pid = await db.insertPatient(
             PatientModel(
@@ -572,15 +674,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  'رقم المريض "$patientCode" مستخدم للمريض "${codeOwner.name}" — أدخل رقماً مختلفاً',
+                    'رقم المريض "$patientCode" مستخدم للمريض "${codeOwner.name}" — أدخل رقماً مختلفاً',
+                  ),
+                  backgroundColor: Colors.red.shade700,
+                  behavior: SnackBarBehavior.floating,
                 ),
-                backgroundColor: Colors.red.shade700,
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
+              );
+            }
+            return false;
           }
-          return;
-        }
         await db.updatePatient(
           PatientModel(
             id: pid,
@@ -639,11 +741,13 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           ),
         );
       }
+      // المحفوظ هو المرجع النظيف الجديد — لا تنبيه عند الخروج بعده.
+      _syncSnapshot();
       // عند الفتح من ملف مريض: ارجع لتُحدَّث قائمة الفحوصات.
-      if (_lockedToPatient && mounted) {
+      if (_lockedToPatient && popOnLocked && mounted) {
         Navigator.of(context).pop(true);
-        return;
       }
+      return true;
     } on Exception catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -653,12 +757,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           ),
         );
       }
+      return false;
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text('خطأ في الحفظ: $e')));
       }
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -793,6 +899,8 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         _collect(),
         position: _printPosition,
       );
+      // طباعة ناجحة تُغني عن تنبيه الحفظ حتى التعديل التالي.
+      if (mounted) setState(() => _wasPrinted = true);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -846,7 +954,11 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     final lockedName = _lockedToPatient ? _nameCtrl.text.trim() : null;
     return Directionality(
       textDirection: ui.TextDirection.rtl,
-      child: Scaffold(
+      // تأكيد الحفظ عند الخروج مع تعديلات غير محفوظة (زر الرجوع/النظام).
+      child: PopScope(
+        canPop: !_shouldConfirmExit && !_saving,
+        onPopInvokedWithResult: _onPopInvoked,
+        child: Scaffold(
         appBar: AppBar(
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -977,6 +1089,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
               },
             ),
           ),
+        ),
         ),
       ),
     );
@@ -2329,7 +2442,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                 Expanded(
                   flex: 2,
                   child: OutlinedButton.icon(
-                    onPressed: _saving ? null : _saveToArchive,
+                    onPressed: _saving ? null : () => _saveToArchive(),
                     icon: _saving
                         ? const SizedBox(
                             width: 16,
