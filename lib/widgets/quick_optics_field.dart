@@ -101,6 +101,7 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
     }
     if (widget.label == 'KAVG' ||
         widget.label == 'CVA' ||
+        widget.label == 'VA' ||
         widget.label == 'BcVA') {
       return v == 0 ? '' : v.toStringAsFixed(2);
     }
@@ -132,7 +133,7 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
     final inputH = compact ? 40.0 : 46.0;
     // زوايا موحّدة (12) مطابقة لثيم التطبيق لبقية الخانات.
     final radius = BorderRadius.circular(12);
-    final isBcva = widget.label == 'BcVA';
+    final isBcva = widget.label == 'BcVA' || widget.label == 'VA';
 
     final hasValue = widget.controller.text.trim().isNotEmpty;
     final borderColor = _focused
