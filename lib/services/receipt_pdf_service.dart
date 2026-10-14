@@ -64,7 +64,15 @@ class ReceiptPdfService {
     );
   }
 
-  static String _v(Map<String, String> m, String k) => (m[k] ?? '').trim();
+  /// قراءة خلية مع توحيد الرموز المقصودة (– / ×) لتُطبع كما هي.
+  static String _v(Map<String, String> m, String k) {
+    var t = (m[k] ?? '').trim();
+    if (t.isEmpty) return '';
+    t = t.replaceAll('–', '-').replaceAll('—', '-').replaceAll('−', '-');
+    if (RegExp(r'^[-]+$').hasMatch(t)) return '-';
+    if (t == 'x' || t == 'X' || t == '✕' || t == '×') return '×';
+    return t;
+  }
 
   /// المعاينة / الطباعة — تُستدعى من الواجهة. صفحة A5 كاملة
   /// والتقرير في القسم العلوي أو السفلي حسب [position].

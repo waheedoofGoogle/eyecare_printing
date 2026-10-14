@@ -776,7 +776,19 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
   }
 
   EyeExamModel _collect() {
-    String g(String k) => _c[k]?.text.trim() ?? '';
+    // توحيد الرموز المقصودة: كل صيغ الشخطة → `-`، وكل صيغ × → `×`
+    // (للرؤية فقط). الفارغ يبقى فارغاً والأرقام لا تُمس.
+    String g(String k) {
+      var t = _c[k]?.text.trim() ?? '';
+      if (t.isEmpty) return '';
+      t = t.replaceAll('–', '-').replaceAll('—', '-').replaceAll('−', '-');
+      if (RegExp(r'^[-]+$').hasMatch(t)) return '-';
+      if (k.startsWith('best_') &&
+          (t == 'x' || t == 'X' || t == '✕' || t == '×')) {
+        return '×';
+      }
+      return t;
+    }
     Map<String, String> refrOf(String sec, String eye) => {
       'SPH': g('${sec}_${eye}_SPH'),
       'CYL': g('${sec}_${eye}_CYL'),
@@ -2220,11 +2232,30 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
 
   /// تطبيق معادلات تحويل الأسطوانة على خانات العين.
   void _transposeEye(String sphKey, String cylKey, String axisKey) {
+    final sphText = _c[sphKey]?.text.trim() ?? '';
+    final cylText = _c[cylKey]?.text.trim() ?? '';
     final axisText = _c[axisKey]?.text.trim() ?? '';
+    bool isMark(String t) => t == '-' ||
+        t == '–' ||
+        t == '—' ||
+        t == '−' ||
+        t == '×' ||
+        t == 'x' ||
+        t == 'X' ||
+        t == '✕';
     if (axisText.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('أدخل قيمة المحور (Axis) أولاً لإجراء التحويل'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (isMark(sphText) || isMark(cylText) || isMark(axisText)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('لا يمكن التحويل مع قيمة – أو × — أدخل أرقاماً'),
           behavior: SnackBarBehavior.floating,
         ),
       );

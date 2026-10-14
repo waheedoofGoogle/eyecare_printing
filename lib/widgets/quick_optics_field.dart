@@ -67,6 +67,8 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
 
   void _adjust(double delta) {
     HapticFeedback.selectionClick();
+    // قيم – / × مقصودة: لا نستبدلها برقم بالغلط عبر أزرار +/−.
+    if (_isPlaceholder(widget.controller.text)) return;
     final current = double.tryParse(widget.controller.text.trim()) ?? 0.0;
     var next = ((current + delta) * 100).round() / 100.0;
     // حد محاور الاتجاه بين 0 و 180
@@ -89,6 +91,29 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
     HapticFeedback.selectionClick();
     widget.controller.clear();
     widget.onChangedExternal?.call('');
+  }
+
+  /// هل النص الحالي رمز مقصود (– / ×) وليس رقماً؟
+  static bool _isPlaceholder(String raw) {
+    final t = raw.trim();
+    return t == '-' ||
+        t == '–' ||
+        t == '—' ||
+        t == '−' ||
+        t == '×' ||
+        t == 'x' ||
+        t == 'X' ||
+        t == '✕';
+  }
+
+  /// تعبئة الخانة برمز موحّد بضغطة واحدة (– أو ×).
+  void _setPlaceholder(String value) {
+    HapticFeedback.selectionClick();
+    widget.controller.text = value;
+    widget.controller.selection = TextSelection.fromPosition(
+      TextPosition(offset: widget.controller.text.length),
+    );
+    widget.onChangedExternal?.call(value);
   }
 
   String _format(double v) {
@@ -176,9 +201,11 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
               ),
         inputFormatters: [
           if (isBcva)
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9/.]'))
+            // رؤية: أرقام + / . + شخطة + × (لا يتصحح) بكل صيغها.
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9/.\-–—−xX×✕]'))
           else
-            FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-.]')),
+            // باقي الخانات: أرقام + شخطة بكل صيغها.
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9+\-.–—−]')),
         ],
         textAlign: TextAlign.center,
         style: TextStyle(
@@ -227,7 +254,8 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
       ),
     );
 
-    // أزرار تحكم صغيرة أسفل الخانة للتعديل السريع.
+    // أزرار تحكم صغيرة أسفل الخانة للتعديل السريع:
+    // − / + للأرقام + زر (–) شخطة لكل الخانات + زر (×) للرؤية فقط + مسح.
     final controls = Row(
       children: [
         if (widget.showStepper) ...[
@@ -246,6 +274,22 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
           ),
           const SizedBox(width: 4),
         ],
+        _miniTextBtn(
+          text: '–',
+          tooltip: 'شخطة (–)',
+          onTap: () => _setPlaceholder('-'),
+          compact: compact,
+        ),
+        if (isBcva) ...[
+          const SizedBox(width: 4),
+          _miniTextBtn(
+            text: '×',
+            tooltip: 'لا يتصحح (×)',
+            onTap: () => _setPlaceholder('×'),
+            compact: compact,
+          ),
+        ],
+        const SizedBox(width: 4),
         _miniBtn(
           icon: Icons.clear_rounded,
           onTap: _clear,
@@ -292,5 +336,40 @@ class _QuickOpticsFieldState extends State<QuickOpticsField> {
     );
     if (expanded) return Expanded(child: btn);
     return SizedBox(width: compact ? 24 : 26, child: btn);
+  }
+
+  /// زر نصي صغير (– / ×) بنفس حجم زر المسح.
+  Widget _miniTextBtn({
+    required String text,
+    required String tooltip,
+    required VoidCallback onTap,
+    required bool compact,
+  }) {
+    final btn = Material(
+      color: widget.accent.withValues(alpha: 0.10),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: SizedBox(
+          height: compact ? 24 : 26,
+          child: Center(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: compact ? 14 : 15,
+                fontWeight: FontWeight.w800,
+                color: widget.accent,
+                height: 1.0,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Tooltip(
+      message: tooltip,
+      child: SizedBox(width: compact ? 28 : 30, child: btn),
+    );
   }
 }
