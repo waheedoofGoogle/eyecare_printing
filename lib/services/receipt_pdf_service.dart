@@ -3,6 +3,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../domain/optics/optical_calculations.dart';
 import '../models/eye_exam_model.dart';
 
 /// خطوط الطباعة: Cairo أساسي + NotoSansArabic لاسم المريض فقط.
@@ -136,9 +137,9 @@ class ReceiptPdfService {
   /// لصفحة الـ PDF محدود لكنه يُمرَّر أحياناً غير محدود لعمود الصفحة،
   /// فيرمي "Flex children have non-zero flex but incoming height
   /// constraints are unbounded". لذلك التوسّع أفقي فقط داخل pw.Row.
-  /// ملاحظة 2: مقاسات مضغوطة عمداً — ارتفاع المحتوى المتاح 105مم ناقص
-  /// الهوامش (~278pt)، وأي تجاوز يجعل عمود pdf يتخلى عن الصف السفلي
-  /// كلياً بدل قصّه جزئياً.
+  /// ملاحظة 2: صفوف AVG أضيفت لجدول Keratometry (8 صفوف بدل 6) دون
+  /// تصغير ارتفاعات الخلايا — ارتفاع التقرير يبقى ضمن نصف A5 (~277pt)،
+  /// والـ Spacer في الصفحة يمتص الفرق ويدفع التقرير لأعلى/أسفل حسب الاختيار.
   static pw.Widget _buildHalfA5Report(EyeExamModel data, _Fonts fonts) {
     return pw.Directionality(
       textDirection: pw.TextDirection.ltr,
@@ -320,15 +321,17 @@ class ReceiptPdfService {
   static const _refrHeaders = ['OD/OS', 'SPH', 'CyL', 'Axis'];
 
   // ══════════ Table 2: Keratometry Result (أعلى يمين) — بخلايا مدمجة ══════════
-  // OD مدمجة ×3 صفوف + OS مدمجة ×3 صفوف.
+  // OD مدمجة ×4 صفوف + OS مدمجة ×4 صفوف (R1/R2/CyL/AVG).
   static pw.Widget _keratomTable(EyeExamModel d, _Fonts fonts) {
     final data = [
       ['R1', _v(d.keratoOD, 'R1'), _v(d.keratoOD, 'R1Ax')],
       ['R2', _v(d.keratoOD, 'R2'), _v(d.keratoOD, 'R2Ax')],
       ['CyL', _v(d.keratoOD, 'CYL'), _v(d.keratoOD, 'CYLAx')],
+      ['AVG', _keratoAvgStr(d.keratoOD), ''],
       ['R1', _v(d.keratoOS, 'R1'), _v(d.keratoOS, 'R1Ax')],
       ['R2', _v(d.keratoOS, 'R2'), _v(d.keratoOS, 'R2Ax')],
       ['CyL', _v(d.keratoOS, 'CYL'), _v(d.keratoOS, 'CYLAx')],
+      ['AVG', _keratoAvgStr(d.keratoOS), ''],
     ];
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -342,17 +345,17 @@ class ReceiptPdfService {
           child: pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              // عمود العين المدمج: ترويسة + OD×3 + OS×3
+              // عمود العين المدمج: ترويسة + OD×4 + OS×4
               pw.Expanded(
                 flex: 1,
                 child: pw.Column(
                   children: [
                     _mCell('OD/OS', fonts, header: true, height: _headH),
                     _mCell('OD', fonts,
-                        firstCol: true, height: _bodyH * 3),
+                        firstCol: true, height: _bodyH * 4),
                     _mCell('OS', fonts,
                         firstCol: true,
-                        height: _bodyH * 3,
+                        height: _bodyH * 4,
                         bottom: false),
                   ],
                 ),
@@ -398,6 +401,16 @@ class ReceiptPdfService {
   }
 
   static const _kerHeaders = ['Param', 'Value', 'Ax'];
+
+  /// نص AVG للطباعة: (R1+R2)÷2 بمنزلتين عشريتين، وفارغ إذا تعذّر الحساب
+  /// (يترك الخلية فارغة بدل طباعة – حتى لا يُقرأ كقيمة صريحة).
+  static String _keratoAvgStr(Map<String, String> m) {
+    final avg = OpticalCalculations.keratoAvg(
+      r1: m['R1'] ?? '',
+      r2: m['R2'] ?? '',
+    );
+    return avg == null ? '' : avg.toStringAsFixed(2);
+  }
 
   // ══════════ Table 3: Best Correction (أسفل يسار) ══════════
   // عمود واحد مدمج "VA => BcVA": خانتا إدخال، خلية طباعة واحدة.

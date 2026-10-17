@@ -1996,6 +1996,10 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     final done = _eyeDone(keys);
     final compact = MediaQuery.sizeOf(context).width < 600;
     final eyePrefix = keys.first.split('_').take(2).join('_'); // kerato_OD
+    final avg = OpticalCalculations.keratoAvg(
+      r1: _c['${eyePrefix}_R1']?.text ?? '',
+      r2: _c['${eyePrefix}_R2']?.text ?? '',
+    );
     Widget pair(String valueKey, String axKey, String title) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2053,6 +2057,38 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
                     color: Colors.white,
                     fontSize: compact ? 10.5 : 12,
                     fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Tooltip(
+                message: 'AVG = (R1 + R2) ÷ 2 — يُحسب تلقائياً ويُطبع في التقرير',
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: avg == null
+                        ? Colors.grey.shade200
+                        : Colors.amber.shade100,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: avg == null
+                          ? Colors.grey.shade300
+                          : Colors.amber.shade400,
+                    ),
+                  ),
+                  child: Text(
+                    'AVG ${OpticalCalculations.formatAvg(avg)}',
+                    style: TextStyle(
+                      fontSize: compact ? 10 : 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: avg == null
+                          ? Colors.grey.shade500
+                          : Colors.brown.shade800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
               ),

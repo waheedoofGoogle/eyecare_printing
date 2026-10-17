@@ -25,6 +25,28 @@ class OpticalCalculations {
     return s + (c / 2.0);
   }
 
+  /// متوسط الكيراتومتر AVG = (R1 + R2) ÷ 2.
+  /// يدعم قراءة الأرقام رغم وحدات مثل D أو mm. يرجع null إذا تعذّر الحساب.
+  static double? keratoAvg({required String r1, required String r2}) {
+    final a = _leadingNumber(r1);
+    final b = _leadingNumber(r2);
+    if (a == null || b == null) return null;
+    return (a + b) / 2.0;
+  }
+
+  /// استخراج أول رقم من بداية النص (يتجاهل الوحدات والمسافات).
+  static double? _leadingNumber(String raw) {
+    final t = raw.trim().replaceAll('−', '-').replaceAll('–', '-');
+    if (t.isEmpty) return null;
+    final m = RegExp(r'^[-+]?\d*\.?\d+').firstMatch(t);
+    if (m == null) return null;
+    return double.tryParse(m.group(0)!);
+  }
+
+  /// تنسيق AVG للعرض (منزلتان عشريتان، بلا إشارة).
+  static String formatAvg(double? avg) =>
+      avg == null ? '—' : avg.toStringAsFixed(2);
+
   /// تنسيق رقم بصري: + للـ SPH/CYL الموجبة، منزلتان عشريتان.
   static String formatDiopter(double v) {
     if (v == 0) return '0.00';
