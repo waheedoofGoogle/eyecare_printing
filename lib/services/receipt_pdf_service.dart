@@ -321,17 +321,17 @@ class ReceiptPdfService {
   static const _refrHeaders = ['OD/OS', 'SPH', 'CyL', 'Axis'];
 
   // ══════════ Table 2: Keratometry Result (أعلى يمين) — بخلايا مدمجة ══════════
-  // OD مدمجة ×4 صفوف + OS مدمجة ×4 صفوف (R1/R2/CyL/AVG).
+  // OD مدمجة ×4 صفوف + OS مدمجة ×4 صفوف (R1/R2/AVG/CyL).
   static pw.Widget _keratomTable(EyeExamModel d, _Fonts fonts) {
     final data = [
       ['R1', _v(d.keratoOD, 'R1'), _v(d.keratoOD, 'R1Ax')],
       ['R2', _v(d.keratoOD, 'R2'), _v(d.keratoOD, 'R2Ax')],
-      ['CyL', _v(d.keratoOD, 'CYL'), _v(d.keratoOD, 'CYLAx')],
       ['AVG', _keratoAvgStr(d.keratoOD), ''],
+      ['CyL', _v(d.keratoOD, 'CYL'), _v(d.keratoOD, 'CYLAx')],
       ['R1', _v(d.keratoOS, 'R1'), _v(d.keratoOS, 'R1Ax')],
       ['R2', _v(d.keratoOS, 'R2'), _v(d.keratoOS, 'R2Ax')],
-      ['CyL', _v(d.keratoOS, 'CYL'), _v(d.keratoOS, 'CYLAx')],
       ['AVG', _keratoAvgStr(d.keratoOS), ''],
+      ['CyL', _v(d.keratoOS, 'CYL'), _v(d.keratoOS, 'CYLAx')],
     ];
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.stretch,
