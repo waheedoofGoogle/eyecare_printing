@@ -458,11 +458,14 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Padding(
-              padding: EdgeInsets.all(14),
+            Padding(
+              padding: const EdgeInsets.all(14),
               child: Text(
-                'مسح بالقراءة الضوئية — مصدر الصورة',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                'مسح $sectionTitle — مصدر الصورة',
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
             ListTile(
@@ -1607,9 +1610,19 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
         prefix: 'before',
         title: 'Refraction Result',
         allKeys: allKeys,
+        // زر المسح مُنقل إلى داخل كل Sub-header (Before / After).
+        allowOcr: false,
       ),
       children: [
-        _subHeader('Before — القياس الأولي', AppTheme.primary),
+        _subHeader(
+          'Before — القياس الأولي',
+          AppTheme.primary,
+          trailing: _subScanButton(
+            prefix: 'before',
+            title: 'Refraction Before',
+            color: AppTheme.primary,
+          ),
+        ),
         const SizedBox(height: 8),
         _eyeBlock(
           eye: 'OD',
@@ -1633,7 +1646,15 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
           labels: fields,
         ),
         const SizedBox(height: 10),
-        _subHeader('After — القياس النهائي', AppTheme.teal),
+        _subHeader(
+          'After — القياس النهائي',
+          AppTheme.teal,
+          trailing: _subScanButton(
+            prefix: 'after',
+            title: 'Refraction After',
+            color: AppTheme.teal,
+          ),
+        ),
         const SizedBox(height: 8),
         _eyeBlock(
           eye: 'OD',
@@ -1955,7 +1976,7 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
     );
   }
 
-  Widget _subHeader(String text, Color color) {
+  Widget _subHeader(String text, Color color, {Widget? trailing}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -1973,16 +1994,46 @@ class _ExamFormScreenState extends State<ExamFormScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: color,
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
             ),
           ),
+          ?trailing,
         ],
       ),
+    );
+  }
+
+  /// زر مسح ضوئي مدمج في عنوان قسم فرعي (Before / After).
+  /// يظهر مؤشراً أثناء مسح هذا القسم بالذات، ومعطّلاً عند عدم دعم
+  /// المنصة أو أثناء مسح أي قسم آخر في الشاشة.
+  Widget _subScanButton({
+    required String prefix,
+    required String title,
+    required Color color,
+  }) {
+    final scanning = _scanningSection == prefix;
+    return IconButton(
+      visualDensity: VisualDensity.compact,
+      tooltip: OcrService.isPlatformSupported ? 'مسح $title' : 'المسح غير متاح على هذا الجهاز',
+      onPressed: !OcrService.isPlatformSupported || _scanningSection != null
+          ? null
+          : () => _scanSection(prefix, title),
+      icon: scanning
+          ? SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: color),
+            )
+          : Icon(Icons.document_scanner_outlined, size: 18, color: color),
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
     );
   }
 

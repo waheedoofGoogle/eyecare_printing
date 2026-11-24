@@ -157,8 +157,8 @@ class DatabaseHelper {
       final db = await database;
       final q = query.trim();
       if (q.isEmpty) {
-        final rows = await db.query('patients',
-            orderBy: 'id DESC', limit: 100);
+        // بدون limit: عرض كل المرضى (الأحدث أولاً).
+        final rows = await db.query('patients', orderBy: 'id DESC');
         return rows.map(PatientModel.fromMap).toList();
       }
       final like = '%$q%';
@@ -168,7 +168,6 @@ class DatabaseHelper {
             'name LIKE ? OR phone LIKE ? OR code LIKE ? OR CAST(id AS TEXT) LIKE ?',
         whereArgs: [like, like, like, like],
         orderBy: 'id DESC',
-        limit: 100,
       );
       return rows.map(PatientModel.fromMap).toList();
     } catch (e) {
