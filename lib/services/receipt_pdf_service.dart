@@ -106,6 +106,46 @@ class ReceiptPdfService {
     return pdf.save();
   }
 
+  /// طباعة جماعية: ملف واحد ونافذة طباعة واحدة لكل المرضى المحددين.
+  /// كل عنصر في [pages] صفحة A5 لمريض واحد (فحص أو فحصان، الأقدم أولاً).
+  static Future<void> printBatch(List<List<EyeExamModel>> pages) async {
+    final bytes = await buildBatchPdfBytes(pages);
+    await Printing.layoutPdf(
+      name: 'تقارير المرضى',
+      onLayout: (PdfPageFormat format) async => bytes,
+    );
+  }
+
+  /// صفحة A5 لكل مريض: الفحص الأول (الأقدم) في النصف العلوي، والثاني
+  /// (الأحدث) إن وُجد في النصف السفلي. القوائم الفارغة تُتخطّى.
+  static Future<Uint8List> buildBatchPdfBytes(
+    List<List<EyeExamModel>> pages,
+  ) async {
+    final fonts = await _loadFonts();
+    final pdf = pw.Document();
+    for (final exams in pages) {
+      if (exams.isEmpty) continue;
+      if (exams.length > 2) {
+        throw ArgumentError('الصفحة تتسع لفحصين فقط (أُعطي ${exams.length})');
+      }
+      pdf.addPage(
+        pw.Page(
+          pageFormat: a5Full,
+          margin: const pw.EdgeInsets.all(10),
+          build: (pw.Context context) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+            children: [
+              _buildHalfA5Report(exams.first, fonts),
+              pw.Spacer(),
+              if (exams.length == 2) _buildHalfA5Report(exams.last, fonts),
+            ],
+          ),
+        ),
+      );
+    }
+    return pdf.save();
+  }
+
   /// صفحة A5 كاملة: التقرير (نصف A5) في الأعلى أو الأسفل،
   /// والنصف الآخر فارغ.
   static pw.Widget _buildA5Page(
@@ -209,9 +249,16 @@ class ReceiptPdfService {
           // يمين الصفحة (أول عنصر في RTL): اسم المريض
           pw.Expanded(
             flex: 4,
-            child: pw.Text(
-              'اسم المريض : ${d.patientName}',
-              style: nameStyle,
+            // سطر واحد دائماً: الاسم الطويل يُصغَّر بدل أن يلتف لسطر ثانٍ
+            // (الالتفاف يزيد ارتفاع التقرير ويضيّق صفحة الفحصين).
+            child: pw.FittedBox(
+              fit: pw.BoxFit.scaleDown,
+              alignment: pw.Alignment.centerRight,
+              child: pw.Text(
+                'اسم المريض : ${d.patientName}',
+                style: nameStyle,
+                maxLines: 1,
+              ),
             ),
           ),
           // الوسط تماماً: العمر موسّط

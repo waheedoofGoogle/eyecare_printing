@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../data/data_models.dart';
 import '../data/database_helper.dart';
+import '../data/exam_record_mapper.dart';
+import '../models/eye_exam_model.dart';
+import '../services/receipt_pdf_service.dart';
 import '../services/excel_service.dart';
 import '../theme/app_theme.dart';
 import 'patient_detail_screen.dart';
@@ -24,6 +27,82 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
   List<PatientModel> _patients = [];
   bool _busy = false;
   bool _excelBusy = false;
+  bool _printBusy = false;
+
+  /// المرضى المحددون للطباعة الجماعية (بترتيب التحديد). يبقى التحديد
+  /// محفوظاً عند تغيير البحث، فيمكن جمع مرضى من عدة عمليات بحث.
+  final Map<int, PatientModel> _selected = {};
+  bool get _selecting => _selected.isNotEmpty;
+
+  void _toggleSelect(PatientModel p) {
+    if (p.id == null) return;
+    setState(() {
+      if (_selected.remove(p.id) == null) _selected[p.id!] = p;
+    });
+  }
+
+  void _selectAllVisible() {
+    setState(() {
+      final allIn = _patients.every((p) => _selected.containsKey(p.id));
+      for (final p in _patients) {
+        if (p.id == null) continue;
+        if (allIn) {
+          _selected.remove(p.id);
+        } else {
+          _selected[p.id!] = p;
+        }
+      }
+    });
+  }
+
+  /// طباعة جماعية: صفحة A5 لكل مريض بآخر فحصين له (الأقدم أعلى الصفحة)،
+  /// أو فحصه الوحيد في الأعلى. المريض بلا فحوصات يُتخطّى مع تنبيه.
+  Future<void> _printSelected() async {
+    setState(() => _printBusy = true);
+    try {
+      final pages = <List<EyeExamModel>>[];
+      final skipped = <String>[];
+      for (final p in _selected.values) {
+        // getPatientExams مرتبة من الأحدث للأقدم (id DESC).
+        final exams = await DatabaseHelper.instance.getPatientExams(p.id!);
+        if (exams.isEmpty) {
+          skipped.add(p.name);
+          continue;
+        }
+        final lastTwo = exams.take(2).toList().reversed;
+        pages.add([
+          for (final rec in lastTwo)
+            ExamRecordMapper.toModel(
+              rec,
+              patientName: p.name.isEmpty ? '—' : p.name,
+              age: p.age,
+              phone: rec.patientPhone ?? p.phone,
+              patientCode: p.code,
+            ),
+        ]);
+      }
+      if (!mounted) return;
+      if (skipped.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('بلا فحوصات (لن يُطبعوا): ${skipped.join('، ')}'),
+          ),
+        );
+      }
+      if (pages.isEmpty) return;
+      await ReceiptPdfService.printBatch(pages);
+      if (mounted) setState(_selected.clear);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('خطأ في الطباعة: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _printBusy = false);
+    }
+  }
+
 
   @override
   void initState() {
@@ -240,116 +319,170 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
     final pad = compact ? 10.0 : 14.0;
     return Directionality(
       textDirection: ui.TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('المرضى'),
-              Text(
-                'القائمة الرئيسية — اختر مريضاً لعرض فحوصاته',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w400,
-                  color: Colors.white70,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            if (_excelBusy)
-              const Padding(
-                padding: EdgeInsets.all(14),
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                ),
-              )
-            else ...[
-              IconButton(
-                tooltip: 'استيراد Excel',
-                onPressed: _importExcel,
-                icon: const Icon(Icons.upload_file_outlined),
-              ),
-              IconButton(
-                tooltip: 'تصدير Excel',
-                onPressed: _exportExcel,
-                icon: const Icon(Icons.ios_share_outlined),
-              ),
-            ],
-            const SizedBox(width: 4),
-          ],
-        ),
-        body: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 900),
-            child: Column(
+      child: PopScope(
+        // زر الرجوع يلغي التحديد أولاً بدل الخروج.
+        canPop: !_selecting,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(_selected.clear);
+        },
+        child: Scaffold(
+          appBar: _selecting ? _selectionAppBar() : AppBar(
+            title: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(pad, pad, pad, 8),
-                  child: TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      labelText: 'بحث: ID FOR SICK، الاسم، الهاتف',
-                      hintText: 'مثال: 5، أحمد، 0771',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: _searchCtrl.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                _refresh();
-                              },
-                            )
-                          : null,
-                    ),
+                Text('المرضى'),
+                Text(
+                  'القائمة الرئيسية — اختر مريضاً لعرض فحوصاته',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                    color: Colors.white70,
                   ),
-                ),
-                if (_busy) const LinearProgressIndicator(minHeight: 3),
-                Expanded(
-                  child: _patients.isEmpty && !_busy
-                      ? _emptyState()
-                      : ListView.separated(
-                          padding: EdgeInsets.fromLTRB(pad, 6, pad, pad),
-                          itemCount: _patients.length,
-                          separatorBuilder: (_, _) => const SizedBox(height: 8),
-                          itemBuilder: (_, i) => _patientTile(_patients[i]),
-                        ),
                 ),
               ],
             ),
+            actions: [
+              if (_excelBusy)
+                const Padding(
+                  padding: EdgeInsets.all(14),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  ),
+                )
+              else ...[
+                IconButton(
+                  tooltip: 'استيراد Excel',
+                  onPressed: _importExcel,
+                  icon: const Icon(Icons.upload_file_outlined),
+                ),
+                IconButton(
+                  tooltip: 'تصدير Excel',
+                  onPressed: _exportExcel,
+                  icon: const Icon(Icons.ios_share_outlined),
+                ),
+              ],
+              const SizedBox(width: 4),
+            ],
           ),
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: _addPatient,
-          icon: const Icon(Icons.person_add_alt_rounded),
-          label: const Text(
-            'مريض جديد',
-            style: TextStyle(fontWeight: FontWeight.w800),
+          body: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(pad, pad, pad, 8),
+                    child: TextField(
+                      controller: _searchCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'بحث: ID FOR SICK، الاسم، الهاتف',
+                        hintText: 'مثال: 5، أحمد، 0771',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _searchCtrl.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear_rounded, size: 18),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  _refresh();
+                                },
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                  if (_busy) const LinearProgressIndicator(minHeight: 3),
+                  Expanded(
+                    child: _patients.isEmpty && !_busy
+                        ? _emptyState()
+                        : ListView.separated(
+                            padding: EdgeInsets.fromLTRB(pad, 6, pad, pad),
+                            itemCount: _patients.length,
+                            separatorBuilder: (_, _) => const SizedBox(height: 8),
+                            itemBuilder: (_, i) => _patientTile(_patients[i]),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: _addPatient,
+            icon: const Icon(Icons.person_add_alt_rounded),
+            label: const Text(
+              'مريض جديد',
+              style: TextStyle(fontWeight: FontWeight.w800),
+            ),
           ),
         ),
       ),
     );
   }
 
+  PreferredSizeWidget _selectionAppBar() {
+    final allIn =
+        _patients.isNotEmpty &&
+        _patients.every((p) => _selected.containsKey(p.id));
+    return AppBar(
+      leading: IconButton(
+        tooltip: 'إلغاء التحديد',
+        icon: const Icon(Icons.close_rounded),
+        onPressed: () => setState(_selected.clear),
+      ),
+      title: Text('محدد: ${_selected.length}'),
+      actions: [
+        IconButton(
+          tooltip: allIn ? 'إلغاء تحديد الظاهرين' : 'تحديد كل الظاهرين',
+          icon: Icon(allIn ? Icons.deselect_rounded : Icons.select_all_rounded),
+          onPressed: _patients.isEmpty ? null : _selectAllVisible,
+        ),
+        if (_printBusy)
+          const Padding(
+            padding: EdgeInsets.all(14),
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: Colors.white,
+              ),
+            ),
+          )
+        else
+          IconButton(
+            tooltip: 'طباعة المحددين (آخر فحصين لكل مريض)',
+            icon: const Icon(Icons.print_rounded),
+            onPressed: _printSelected,
+          ),
+        const SizedBox(width: 4),
+      ],
+    );
+  }
+
   Widget _patientTile(PatientModel p) {
     final initial = p.name.isNotEmpty ? p.name.characters.first : '؟';
+    final selected = _selected.containsKey(p.id);
     return Card(
+      color: selected ? AppTheme.primary.withValues(alpha: 0.10) : null,
       child: ListTile(
+        selected: selected,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         leading: CircleAvatar(
-          backgroundColor: AppTheme.primary.withValues(alpha: 0.12),
-          child: Text(
-            initial,
-            style: const TextStyle(
-              color: AppTheme.primary,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
+          backgroundColor: selected
+              ? AppTheme.primary
+              : AppTheme.primary.withValues(alpha: 0.12),
+          child: selected
+              ? const Icon(Icons.check_rounded, color: Colors.white)
+              : Text(
+                  initial,
+                  style: const TextStyle(
+                    color: AppTheme.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
         ),
         title: Text(
           p.name,
@@ -368,7 +501,9 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
             ),
           ],
         ),
-        trailing: Row(
+        trailing: _selecting
+            ? null
+            : Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             IconButton(
@@ -383,7 +518,10 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
             const Icon(Icons.chevron_left_rounded),
           ],
         ),
-        onTap: () => _openPatient(p),
+        // ضغطة مطوّلة تبدأ التحديد للطباعة الجماعية، وأثناء التحديد
+        // تكفي النقرة العادية.
+        onTap: () => _selecting ? _toggleSelect(p) : _openPatient(p),
+        onLongPress: () => _toggleSelect(p),
       ),
     );
   }
