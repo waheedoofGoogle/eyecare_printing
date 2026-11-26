@@ -356,6 +356,87 @@ class DatabaseHelper {
     }
   }
 
+  // ── الإحصائيات ──
+
+  /// إحصائيات شاملة بالاعتماد على created_at (ISO محلي: yyyy-MM-ddTHH:mm...).
+  Future<ClinicStats> getStats() async {
+    try {
+      final db = await database;
+      String day(DateTime d) =>
+          '${d.year.toString().padLeft(4, '0')}-'
+          '${d.month.toString().padLeft(2, '0')}-'
+          '${d.day.toString().padLeft(2, '0')}';
+      final now = DateTime.now();
+      final today = day(now);
+      final weekStart = day(now.subtract(const Duration(days: 6)));
+      final monthPrefix = today.substring(0, 7);
+
+      final p = (await db.rawQuery('''
+        SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN substr(created_at,1,10) = ? THEN 1 ELSE 0 END) AS today,
+          SUM(CASE WHEN substr(created_at,1,7) = ? THEN 1 ELSE 0 END) AS month,
+          SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM exams e WHERE e.patient_id = patients.id)
+              THEN 1 ELSE 0 END) AS no_exams
+        FROM patients
+      ''', [today, monthPrefix])).first;
+
+      final e = (await db.rawQuery('''
+        SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN substr(created_at,1,10) = ? THEN 1 ELSE 0 END) AS today,
+          SUM(CASE WHEN substr(created_at,1,10) >= ? THEN 1 ELSE 0 END) AS week,
+          SUM(CASE WHEN substr(created_at,1,7) = ? THEN 1 ELSE 0 END) AS month
+        FROM exams
+      ''', [today, weekStart, monthPrefix])).first;
+
+      // الأعمار نصية؛ نعتمد فقط على القيم الرقمية الصالحة.
+      final ages = (await db.query('patients', columns: ['age']))
+          .map((r) => int.tryParse(((r['age'] ?? '') as String).trim()))
+          .toList();
+      final groups = List<int>.filled(5, 0);
+      var ageSum = 0, ageCount = 0;
+      for (final a in ages) {
+        if (a == null || a < 0 || a > 120) {
+          groups[4]++;
+          continue;
+        }
+        ageSum += a;
+        ageCount++;
+        groups[a < 18 ? 0 : a <= 40 ? 1 : a <= 60 ? 2 : 3]++;
+      }
+
+      final dailyRows = await db.rawQuery('''
+        SELECT substr(created_at,1,10) AS d, COUNT(*) AS c
+        FROM exams WHERE substr(created_at,1,10) >= ?
+        GROUP BY d
+      ''', [weekStart]);
+      final daily = {
+        for (final r in dailyRows) r['d'] as String: (r['c'] as int?) ?? 0,
+      };
+      final last7 = [
+        for (var i = 6; i >= 0; i--)
+          daily[day(now.subtract(Duration(days: i)))] ?? 0,
+      ];
+
+      return ClinicStats(
+        totalPatients: (p['total'] as int?) ?? 0,
+        newPatientsToday: (p['today'] as int?) ?? 0,
+        newPatientsMonth: (p['month'] as int?) ?? 0,
+        patientsWithoutExams: (p['no_exams'] as int?) ?? 0,
+        totalExams: (e['total'] as int?) ?? 0,
+        examsToday: (e['today'] as int?) ?? 0,
+        examsWeek: (e['week'] as int?) ?? 0,
+        examsMonth: (e['month'] as int?) ?? 0,
+        avgAge: ageCount == 0 ? null : ageSum / ageCount,
+        ageGroups: groups,
+        examsLast7Days: last7,
+      );
+    } catch (e) {
+      throw DataStoreException('تعذّر حساب الإحصائيات: $e');
+    }
+  }
+
   Future<void> close() async {
     await _db?.close();
     _db = null;

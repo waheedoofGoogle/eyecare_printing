@@ -90,3 +90,41 @@ class ExamRecord {
         patientPhone: m['patient_phone'] as String?,
       );
 }
+
+/// إحصائيات شاملة للعيادة تُعرض أعلى الشاشة الرئيسية.
+class ClinicStats {
+  final int totalPatients;
+  final int totalExams;
+  final int patientsWithoutExams;
+  final int newPatientsToday;
+  final int newPatientsMonth;
+  final int examsToday;
+  final int examsWeek;
+  final int examsMonth;
+
+  /// متوسط العمر (من الأعمار الرقمية فقط) — null إن لم توجد أعمار.
+  final double? avgAge;
+
+  /// توزيع الأعمار: أقل من 18، 18–40، 41–60، أكثر من 60، غير محدد.
+  final List<int> ageGroups;
+
+  /// عدد الفحوصات لكل يوم من آخر 7 أيام (الأقدم أولاً، آخرها اليوم).
+  final List<int> examsLast7Days;
+
+  const ClinicStats({
+    required this.totalPatients,
+    required this.totalExams,
+    required this.patientsWithoutExams,
+    required this.newPatientsToday,
+    required this.newPatientsMonth,
+    required this.examsToday,
+    required this.examsWeek,
+    required this.examsMonth,
+    required this.avgAge,
+    required this.ageGroups,
+    required this.examsLast7Days,
+  });
+
+  double get examsPerPatient =>
+      totalPatients == 0 ? 0 : totalExams / totalPatients;
+}

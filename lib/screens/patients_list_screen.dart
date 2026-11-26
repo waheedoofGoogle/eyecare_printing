@@ -9,6 +9,7 @@ import '../models/eye_exam_model.dart';
 import '../services/receipt_pdf_service.dart';
 import '../services/excel_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/clinic_stats_panel.dart';
 import 'patient_detail_screen.dart';
 
 /// الشاشة الرئيسية: قائمة المرضى + إضافة مريض جديد.
@@ -25,6 +26,8 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
   final _excel = ExcelService();
 
   List<PatientModel> _patients = [];
+  ClinicStats? _stats;
+  bool _statsExpanded = true;
   bool _busy = false;
   bool _excelBusy = false;
   bool _printBusy = false;
@@ -103,15 +106,24 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
     }
   }
 
-
   @override
   void initState() {
     super.initState();
     _refresh();
-    _searchCtrl.addListener(_refresh);
+    _searchCtrl.addListener(() => _refresh(withStats: false));
   }
 
-  Future<void> _refresh() async {
+  Future<void> _loadStats() async {
+    try {
+      final s = await DatabaseHelper.instance.getStats();
+      if (mounted) setState(() => _stats = s);
+    } catch (_) {
+      // الإحصائيات ثانوية؛ فشلها لا يعطّل القائمة.
+    }
+  }
+
+  Future<void> _refresh({bool withStats = true}) async {
+    if (withStats) _loadStats();
     setState(() => _busy = true);
     try {
       final results = await DatabaseHelper.instance
@@ -326,85 +338,125 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
           if (!didPop) setState(_selected.clear);
         },
         child: Scaffold(
-          appBar: _selecting ? _selectionAppBar() : AppBar(
-            title: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('المرضى'),
-                Text(
-                  'القائمة الرئيسية — اختر مريضاً لعرض فحوصاته',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: Colors.white70,
+          appBar: _selecting
+              ? _selectionAppBar()
+              : AppBar(
+                  title: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('المرضى'),
+                      Text(
+                        'القائمة الرئيسية — اختر مريضاً لعرض فحوصاته',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
                   ),
+                  actions: [
+                    if (_excelBusy)
+                      const Padding(
+                        padding: EdgeInsets.all(14),
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        ),
+                      )
+                    else ...[
+                      IconButton(
+                        tooltip: 'استيراد Excel',
+                        onPressed: _importExcel,
+                        icon: const Icon(Icons.upload_file_outlined),
+                      ),
+                      IconButton(
+                        tooltip: 'تصدير Excel',
+                        onPressed: _exportExcel,
+                        icon: const Icon(Icons.ios_share_outlined),
+                      ),
+                    ],
+                    const SizedBox(width: 4),
+                  ],
                 ),
-              ],
-            ),
-            actions: [
-              if (_excelBusy)
-                const Padding(
-                  padding: EdgeInsets.all(14),
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  ),
-                )
-              else ...[
-                IconButton(
-                  tooltip: 'استيراد Excel',
-                  onPressed: _importExcel,
-                  icon: const Icon(Icons.upload_file_outlined),
-                ),
-                IconButton(
-                  tooltip: 'تصدير Excel',
-                  onPressed: _exportExcel,
-                  icon: const Icon(Icons.ios_share_outlined),
-                ),
-              ],
-              const SizedBox(width: 4),
-            ],
-          ),
           body: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 900),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(pad, pad, pad, 8),
-                    child: TextField(
-                      controller: _searchCtrl,
-                      decoration: InputDecoration(
-                        labelText: 'بحث: ID FOR SICK، الاسم، الهاتف',
-                        hintText: 'مثال: 5، أحمد، 0771',
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        suffixIcon: _searchCtrl.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  _refresh();
-                                },
-                              )
-                            : null,
+              child: CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(pad, pad, pad, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: ClinicStatsPanel(
+                        stats: _stats,
+                        expanded: _statsExpanded,
+                        onToggle: () =>
+                            setState(() => _statsExpanded = !_statsExpanded),
                       ),
                     ),
                   ),
-                  if (_busy) const LinearProgressIndicator(minHeight: 3),
-                  Expanded(
-                    child: _patients.isEmpty && !_busy
-                        ? _emptyState()
-                        : ListView.separated(
-                            padding: EdgeInsets.fromLTRB(pad, 6, pad, pad),
-                            itemCount: _patients.length,
-                            separatorBuilder: (_, _) => const SizedBox(height: 8),
-                            itemBuilder: (_, i) => _patientTile(_patients[i]),
-                          ),
+                  // شريط البحث يبقى مثبتاً أعلى الشاشة عند التمرير.
+                  SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _PinnedHeader(
+                      height: 76,
+                      child: Material(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(pad, 10, pad, 7),
+                              child: TextField(
+                                controller: _searchCtrl,
+                                decoration: InputDecoration(
+                                  labelText: 'بحث: ID FOR SICK، الاسم، الهاتف',
+                                  hintText: 'مثال: 5، أحمد، 0771',
+                                  prefixIcon: const Icon(Icons.search_rounded),
+                                  suffixIcon: _searchCtrl.text.isNotEmpty
+                                      ? IconButton(
+                                          icon: const Icon(
+                                            Icons.clear_rounded,
+                                            size: 18,
+                                          ),
+                                          onPressed: () {
+                                            _searchCtrl.clear();
+                                            _refresh();
+                                          },
+                                        )
+                                      : null,
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              height: 3,
+                              child: _busy
+                                  ? const LinearProgressIndicator(minHeight: 3)
+                                  : null,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
+                  if (_patients.isEmpty && !_busy)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _emptyState(),
+                    )
+                  else
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(pad, 6, pad, pad + 72),
+                      sliver: SliverList.separated(
+                        itemCount: _patients.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 8),
+                        itemBuilder: (_, i) => _patientTile(_patients[i]),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -504,20 +556,20 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
         trailing: _selecting
             ? null
             : Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'حذف المريض',
-              icon: const Icon(
-                Icons.delete_outline,
-                size: 21,
-                color: Colors.red,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'حذف المريض',
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 21,
+                      color: Colors.red,
+                    ),
+                    onPressed: () => _confirmDelete(p),
+                  ),
+                  const Icon(Icons.chevron_left_rounded),
+                ],
               ),
-              onPressed: () => _confirmDelete(p),
-            ),
-            const Icon(Icons.chevron_left_rounded),
-          ],
-        ),
         // ضغطة مطوّلة تبدأ التحديد للطباعة الجماعية، وأثناء التحديد
         // تكفي النقرة العادية.
         onTap: () => _selecting ? _toggleSelect(p) : _openPatient(p),
@@ -576,6 +628,26 @@ class _PatientsListScreenState extends State<PatientsListScreen> {
       ),
     );
   }
+}
+
+/// رأس ثابت الارتفاع يُستخدم لتثبيت شريط البحث أثناء التمرير.
+class _PinnedHeader extends SliverPersistentHeaderDelegate {
+  final double height;
+  final Widget child;
+
+  _PinnedHeader({required this.height, required this.child});
+
+  @override
+  double get minExtent => height;
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      SizedBox.expand(child: child);
+
+  @override
+  bool shouldRebuild(_PinnedHeader old) => true;
 }
 
 /// ديالوج إضافة مريض جديد.
